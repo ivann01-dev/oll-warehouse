@@ -1,0 +1,15 @@
+rules_version = '2';
+// Photos and documents (withdrawal slips, person photos, packing lists, invoices) live at files/<fileId>.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function role() { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role; }
+    match /files/{fileId} {
+      allow read: if request.auth != null && role() in ["admin","storekeeper","viewer"];
+      allow create: if request.auth != null && role() in ["admin","storekeeper"]
+                    && request.resource.size < 20 * 1024 * 1024
+                    && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf'
+                        || request.resource.contentType.matches('application/vnd.*') || request.resource.contentType == 'text/csv');
+      allow delete: if request.auth != null && role() == "admin";
+    }
+  }
+}

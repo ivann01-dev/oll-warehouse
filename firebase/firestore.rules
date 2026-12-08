@@ -1,0 +1,39 @@
+rules_version = '2';
+// Warehouse Stock Control – Firestore security rules (draft for the move off claude.ai).
+// Roles live in users/{uid}.role: "admin" | "storekeeper" | "viewer".
+//   admin       – everything, including managing users and deleting records
+//   storekeeper – receive, withdraw, stocktake, jobs, purchase list (no deleting, no user management)
+//   viewer      – read only
+// Nobody who is not signed in can read or write anything.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn()    { return request.auth != null; }
+    function role()        { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role; }
+    function isAdmin()     { return signedIn() && role() == "admin"; }
+    function isStaff()     { return signedIn() && (role() == "admin" || role() == "storekeeper"); }
+    function isMember()    { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+
+    // User list: everyone signed in sees names; a person can read their own record; only admins change roles.
+    match /users/{uid} {
+      allow read: if isMember() || (signedIn() && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
+
+    // Stock movements are the audit trail: staff add them, nobody edits them, only admins delete.
+    match /moves/{id} {
+      allow read: if isMember();
+      allow create: if isStaff();
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // Everything else the app uses.
+    match /{col}/{id} {
+      allow read: if isMember() && col in ["items","receipts","batches","stocktakes","suppliers","prices","settings",
+                                        "xrefs","assets","assetMoves","personnel","maintJobs","maintVessels"];
+      allow create, update: if isStaff() && col in ["items","receipts","batches","stocktakes","suppliers","prices",
+                                        "settings","xrefs","assets","assetMoves","personnel","maintJobs","maintVessels"];
+      allow delete: if isAdmin();
+    }
+  }
+}

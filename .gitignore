@@ -1,0 +1,13 @@
+# Never commit keys or company data
+service-account*.json
+*firebase-adminsdk*.json
+.env
+.env.*
+Warehouse backup*.xlsx
+backups/
+*.xlsx
+
+node_modules/
+.firebase/
+firebase-debug.log
+.DS_Store
