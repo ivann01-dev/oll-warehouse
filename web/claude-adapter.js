@@ -20,8 +20,13 @@
   const app = firebase.initializeApp(cfg);
   const auth = firebase.auth();
   const fs = firebase.firestore();
+  // Where photos / documents are kept: "firestore" (default – no billing needed; files are split into
+  // pieces inside the database) or "storage" (Cloud Storage – needs the Blaze plan).
+  const FILES = window.FIREBASE_FILES === "storage" ? "storage" : "firestore";
   let storage = null;
-  try { storage = firebase.storage(); } catch (e) { /* Storage not enabled yet */ }
+  if (FILES === "storage") { try { storage = firebase.storage(); } catch (e) { /* Storage not enabled */ } }
+  const PIECE = 700000;                    // characters of base64 per database piece (< 1 MB limit)
+  const MAX_FILE = 15 * 1024 * 1024;       // largest file kept in the database
 
   /* ---------- session state ---------- */
   let me = null;            // { uid, name, email, role }
@@ -30,7 +35,36 @@
   const fileUrls = {};      // fileId -> download URL (from files/{id})
   const profiles = {};      // uid -> name
 
-  window.fileUrl = id => fileUrls[id] || "#";
+  /* Files kept in the database are loaded when a page shows them: fileUrl() first returns a
+     placeholder (#wsc-file-<id>) and the observer below swaps in the real picture/link once loaded. */
+  const blobUrls = {}, loading = {};
+  async function loadBlob(id) {
+    const f = await fs.doc("files/" + id).get();
+    if (!f.exists) throw new Error("file not found");
+    const v = f.data();
+    if (v.url) { const r = await fetch(v.url); return r.blob(); }
+    const parts = [];
+    for (let i = 0; i < (v.parts || 0); i++) { const p = await fs.doc("fileParts/" + id + "_" + i).get(); parts.push(p.exists ? p.data().d : ""); }
+    const bin = atob(parts.join("")), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new Blob([u8], { type: v.type || "application/octet-stream" });
+  }
+  function ensure(id) {
+    if (blobUrls[id] || loading[id]) return loading[id];
+    loading[id] = loadBlob(id).then(b => { blobUrls[id] = URL.createObjectURL(b); swap(); return b; })
+      .catch(e => { console.warn("file", id, e); delete loading[id]; });
+    return loading[id];
+  }
+  const PH = "#wsc-file-";
+  function swap(root) {
+    (root || document).querySelectorAll(`[src^="${PH}"],[href^="${PH}"]`).forEach(el => {
+      const attr = el.hasAttribute("src") && el.getAttribute("src").startsWith(PH) ? "src" : "href";
+      const id = decodeURIComponent(el.getAttribute(attr).slice(PH.length));
+      if (blobUrls[id]) el.setAttribute(attr, blobUrls[id]); else ensure(id);
+    });
+  }
+  new MutationObserver(() => swap()).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["src", "href"] });
+  window.fileUrl = id => fileUrls[id] || blobUrls[id] || (PH + encodeURIComponent(id));
 
   /* ---------- styles for login + account box ---------- */
   const css = `
@@ -238,6 +272,15 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 
+  async function shrink(file) {
+    try {
+      const bmp = await createImageBitmap(file); const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      const out = await new Promise(r => c.toBlob(r, "image/jpeg", 0.82)); return out && out.size < file.size ? out : file;
+    } catch (e) { return file; }
+  }
+
   /* ---------- services the app asks for ---------- */
   const can = r => !!me && (r === "admin" ? me.role === "admin" : me.role === "admin" || me.role === "storekeeper");
   const services = {
@@ -250,22 +293,30 @@
       can: async name => (/write|edit/.test(String(name)) ? can("edit") : null),
       profiles: async ids => { const o = {}; (ids || []).forEach(i => { o[i] = profiles[i] || { name: "" }; }); return o; },
     }),
-    assets: () => storage && {
+    assets: () => ({
       upload: async blob => {
         if (!can("edit")) throw Object.assign(new Error("not allowed"), { code: "not_granted" });
         const id = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-        const ref = storage.ref("files/" + id);
-        await ref.put(blob, { contentType: blob.type || "application/octet-stream" });
-        const url = await ref.getDownloadURL();
-        fileUrls[id] = url;
-        await fs.doc("files/" + id).set({ url, type: blob.type || "", size: blob.size || 0, by: me.uid, at: Date.now() });
-        return { id, url, sizeBytes: blob.size, contentType: blob.type };
+        if (FILES === "storage" && storage) {
+          const ref = storage.ref("files/" + id);
+          await ref.put(blob, { contentType: blob.type || "application/octet-stream" });
+          const url = await ref.getDownloadURL();
+          fileUrls[id] = url;
+          await fs.doc("files/" + id).set({ url, type: blob.type || "", size: blob.size || 0, by: me.uid, at: Date.now() });
+          return { id, url, sizeBytes: blob.size, contentType: blob.type };
+        }
+        let b = blob;
+        if (/^image\/(jpeg|png|webp|heic|heif)/.test(b.type || "") && b.size > 600 * 1024) b = await shrink(b);
+        if (b.size > MAX_FILE) throw Object.assign(new Error("File too large (max 15 MB)"), { code: "too_large" });
+        const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(b); });
+        const n = Math.ceil(b64.length / PIECE) || 1;
+        for (let i = 0; i < n; i++) await fs.doc("fileParts/" + id + "_" + i).set({ d: b64.slice(i * PIECE, (i + 1) * PIECE) });
+        await fs.doc("files/" + id).set({ parts: n, type: b.type || "", size: b.size || 0, by: me.uid, at: Date.now() });
+        blobUrls[id] = URL.createObjectURL(b);
+        return { id, url: blobUrls[id], sizeBytes: b.size, contentType: b.type };
       },
-      read: async id => {
-        const url = fileUrls[id] || (storage && await storage.ref("files/" + id).getDownloadURL());
-        const r = await fetch(url); if (!r.ok) throw new Error("file " + r.status); return r.blob();
-      },
-    },
+      read: async id => (await ensure(id)) || loadBlob(id),
+    }),
     downloads: () => ({
       save: async ({ filename, data }) => {
         const blob = data instanceof Blob ? data : new Blob([data]);

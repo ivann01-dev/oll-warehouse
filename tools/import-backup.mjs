@@ -10,7 +10,8 @@
 // --dry-run   read the backup and print what would be imported; nothing is written.
 // --key       Firebase service-account JSON (Project settings → Service accounts → Generate new private key).
 //             Keep it secret and never commit it (it is in .gitignore).
-// --bucket    Cloud Storage bucket name (Firebase console → Storage).
+// --bucket    Cloud Storage bucket name (only if Cloud Storage is used). Without it, photos/PDFs are
+//             stored inside the database in pieces – no billing plan needed.
 // --no-files  import records only, skip photos/PDFs.
 
 import fs from "node:fs";
@@ -85,8 +86,19 @@ for (const [c, docs] of Object.entries(collections)) {
   console.log(`Imported ${c}: ${docs.length}`);
 }
 
+if (!flag("--no-files") && Object.keys(files).length && !bucket) {
+  // No Cloud Storage: keep each file inside the database, split into pieces (same format the website uses).
+  const PIECE = 700000; let n = 0;
+  for (const [id, f] of Object.entries(files)) {
+    const b64 = f.data.toString("base64"), parts = Math.ceil(b64.length / PIECE) || 1;
+    for (let i = 0; i < parts; i++) await db.doc(`fileParts/${id}_${i}`).set({ d: b64.slice(i * PIECE, (i + 1) * PIECE) });
+    await db.doc(`files/${id}`).set({ parts, type: f.type, size: f.data.length, at: Date.now(), imported: true });
+    if (++n % 20 === 0) console.log(`  stored ${n} files…`);
+  }
+  console.log(`Stored ${n} files in the database (files + fileParts).`);
+  console.log("Done."); process.exit(0);
+}
 if (!flag("--no-files") && Object.keys(files).length) {
-  if (!bucket) { console.error("Records imported. Add --bucket to also upload the photos/PDFs."); process.exit(0); }
   const { getStorage } = await import("firebase-admin/storage");
   const b = getStorage().bucket();
   let n = 0;

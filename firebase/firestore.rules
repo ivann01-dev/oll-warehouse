@@ -51,6 +51,14 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // File contents kept in the database (split into pieces) when Cloud Storage isn't used.
+    match /fileParts/{id} {
+      allow read: if isMember();
+      allow create: if isStaff() && request.resource.data.d is string && request.resource.data.d.size() <= 750000;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
     // Everything else the app uses.
     match /{col}/{id} {
       allow read: if isMember() && col in ["items","receipts","batches","stocktakes","suppliers","prices","settings",
