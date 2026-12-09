@@ -32,11 +32,16 @@ claude.ai (today) or the Firebase backend described in [`docs/MIGRATION.md`](doc
 ## Repository layout
 
 ```
-app/index.html            the complete app (one file: HTML, CSS, JavaScript)
+app/index.html            the complete app as it runs on claude.ai (one file: HTML, CSS, JavaScript)
+web/                      the stand-alone website version: open web/index.html on any static host
+  index.html              generated from app/index.html by tools/build-web.mjs – don't edit by hand
+  claude-adapter.js       connects the app to Firebase: login, Log out, users & roles, database, files
+  firebase-config.js      which Firebase project to use (OLL Warehouse, oll-warehouse)
 docs/MIGRATION.md         plan to run it on Firebase with username/password login and roles
 firebase/firestore.rules  draft database security rules (admin / storekeeper / viewer)
 firebase/storage.rules    draft rules for photos and documents
 tools/import-backup.mjs   loads a "Warehouse backup ….xlsx" into Firebase
+tools/build-web.mjs       rebuilds web/index.html after a change to app/index.html
 CLAUDE.md                 notes for Claude Code when working on this repository
 ```
 

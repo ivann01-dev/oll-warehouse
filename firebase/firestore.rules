@@ -1,22 +1,39 @@
 rules_version = '2';
-// Warehouse Stock Control – Firestore security rules (draft for the move off claude.ai).
-// Roles live in users/{uid}.role: "admin" | "storekeeper" | "viewer".
+// Warehouse Stock Control – Firestore security rules.
+// Roles live in users/{uid}.role: "admin" | "storekeeper" | "viewer"; users/{uid}.active == false switches a person off.
 //   admin       – everything, including managing users and deleting records
 //   storekeeper – receive, withdraw, stocktake, jobs, purchase list (no deleting, no user management)
 //   viewer      – read only
-// Nobody who is not signed in can read or write anything.
+// Nobody who is not signed in, or not listed in users, can read or write anything.
+// First-time setup: while settings/adminCreated does not exist, a signed-in person may create
+// their own users doc as admin together with settings/adminCreated (one time only).
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn()    { return request.auth != null; }
-    function role()        { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role; }
-    function isAdmin()     { return signedIn() && role() == "admin"; }
-    function isStaff()     { return signedIn() && (role() == "admin" || role() == "storekeeper"); }
-    function isMember()    { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function signedIn()  { return request.auth != null; }
+    function userDoc()   { return get(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function isMember()  { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+                                  && userDoc().data.get("active", true) != false; }
+    function role()      { return userDoc().data.role; }
+    function isAdmin()   { return isMember() && role() == "admin"; }
+    function isStaff()   { return isMember() && (role() == "admin" || role() == "storekeeper"); }
+    function noAdminYet(){ return !exists(/databases/$(database)/documents/settings/adminCreated); }
 
-    // User list: everyone signed in sees names; a person can read their own record; only admins change roles.
     match /users/{uid} {
       allow read: if isMember() || (signedIn() && request.auth.uid == uid);
-      allow write: if isAdmin();
+      allow create: if isAdmin()
+        || (signedIn() && request.auth.uid == uid && noAdminYet()
+            && request.resource.data.role == "admin"
+            && existsAfter(/databases/$(database)/documents/settings/adminCreated));
+      allow update, delete: if isAdmin();
+    }
+
+    // Marker that the first admin exists. Readable before sign-in so the login page knows
+    // whether to offer first-time setup.
+    match /settings/adminCreated {
+      allow read: if true;
+      allow create: if signedIn() && noAdminYet() && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+      allow update, delete: if false;
     }
 
     // Stock movements are the audit trail: staff add them, nobody edits them, only admins delete.
@@ -27,13 +44,21 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // File links (photos, slips, packing lists) – written when a file is uploaded.
+    match /files/{id} {
+      allow read: if isMember();
+      allow create: if isStaff();
+      allow update, delete: if isAdmin();
+    }
+
     // Everything else the app uses.
     match /{col}/{id} {
       allow read: if isMember() && col in ["items","receipts","batches","stocktakes","suppliers","prices","settings",
                                         "xrefs","assets","assetMoves","personnel","maintJobs","maintVessels"];
-      allow create, update: if isStaff() && col in ["items","receipts","batches","stocktakes","suppliers","prices",
-                                        "settings","xrefs","assets","assetMoves","personnel","maintJobs","maintVessels"];
-      allow delete: if isAdmin();
+      allow create, update: if isStaff() && !(col == "settings" && id == "adminCreated")
+                            && col in ["items","receipts","batches","stocktakes","suppliers","prices",
+                                       "settings","xrefs","assets","assetMoves","personnel","maintJobs","maintVessels"];
+      allow delete: if isAdmin() && !(col == "settings" && id == "adminCreated");
     }
   }
 }

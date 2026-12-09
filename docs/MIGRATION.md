@@ -87,8 +87,11 @@ Either works with the GitHub repo:
 1. ☑ Firebase project **OLL Warehouse** (`oll-warehouse`) created; Web app "OLL Warehouse web" registered (config in `app/firebase-config.js`);
    Email/Password sign-in enabled; Firestore (Standard, production mode) in **australia-southeast1 (Sydney)** – 9 Dec 2026.
    ☐ Storage: needs the Blaze (pay-as-you-go) plan – the owner adds billing, then Storage → Get started (Sydney).
-2. ☐ Write `claude-adapter.js` + `firebase-config.js`; login page; Log out; Users page.
-3. ☐ Deploy rules (`firebase/`), create the first admin user by hand in the console.
+2. ☑ `web/claude-adapter.js` + `web/firebase-config.js`: login page, Forgot password, first-admin setup, Log out, Users manager (admins).
+   `web/index.html` is generated from `app/index.html` with `node tools/build-web.mjs` (run after every app change).
+   Tested end-to-end against an in-memory Firebase stand-in (setup → app loads → add storekeeper → log out).
+3. ☑ Firestore rules published in the console (9 Dec 2026). First admin is created from the login page ("First time setup"),
+   which works only once. ☐ Storage rules: publish after Storage is enabled.
 4. ☐ Download backup from claude.ai → dry run → import into the new project.
 5. ☐ Test with 2–3 staff: receive, withdraw (QR + photos), stocktake, Week+1, purchase list, reports.
 6. ☐ (Optional) Cloud Function + API key for AI reading.
