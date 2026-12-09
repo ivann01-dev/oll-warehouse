@@ -13,14 +13,6 @@ function rep(from, to, label) {
   s = s.replace(from, to);
 }
 const head = [
-  `<link rel="manifest" href="manifest.webmanifest">`,
-  `<link rel="apple-touch-icon" href="icons/apple-touch-icon-v5.png">`,
-  `<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192-v5.png">`,
-  `<meta name="theme-color" content="#1f2d3b">`,
-  `<meta name="apple-mobile-web-app-capable" content="yes">`,
-  `<meta name="mobile-web-app-capable" content="yes">`,
-  `<meta name="apple-mobile-web-app-status-bar-style" content="default">`,
-  `<meta name="apple-mobile-web-app-title" content="OLL Warehouse">`,
   `<script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>`,
   `<script src="https://www.gstatic.com/firebasejs/${FB}/firebase-app-compat.js"></script>`,
   `<script src="https://www.gstatic.com/firebasejs/${FB}/firebase-auth-compat.js"></script>`,
@@ -29,6 +21,18 @@ const head = [
   `<script src="firebase-config.js"></script>`,
   `<script src="claude-adapter.js"></script>`,
 ].join("\n");
+// App icon, manifest and phone settings must sit inside <head>, or phones and browsers ignore them.
+const pwaHead = [
+  `<link rel="manifest" href="manifest.webmanifest">`,
+  `<link rel="apple-touch-icon" href="icons/apple-touch-icon-v5.png">`,
+  `<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192-v5.png">`,
+  `<meta name="theme-color" content="#1f2d3b">`,
+  `<meta name="apple-mobile-web-app-capable" content="yes">`,
+  `<meta name="mobile-web-app-capable" content="yes">`,
+  `<meta name="apple-mobile-web-app-status-bar-style" content="default">`,
+  `<meta name="apple-mobile-web-app-title" content="OLL Warehouse">`,
+].join("\n");
+rep("</head>", pwaHead + "</head>", "</head>");
 rep("</title>", "</title>\n" + head, "<title>");
 rep(`const fileHref=id=>"/_blob/"+encodeURIComponent(id);`,
     `const fileHref=id=>(window.fileUrl?window.fileUrl(id):"/_blob/"+encodeURIComponent(id));`, "fileHref");
