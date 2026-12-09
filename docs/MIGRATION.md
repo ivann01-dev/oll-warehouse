@@ -84,7 +84,9 @@ Either works with the GitHub repo:
 
 ## 7. Order of work
 
-1. ☐ Create Firebase project; enable Email/Password auth, Firestore, Storage; add a Web app → copy config.
+1. ☑ Firebase project **OLL Warehouse** (`oll-warehouse`) created; Web app "OLL Warehouse web" registered (config in `app/firebase-config.js`);
+   Email/Password sign-in enabled; Firestore (Standard, production mode) in **australia-southeast1 (Sydney)** – 9 Dec 2026.
+   ☐ Storage: needs the Blaze (pay-as-you-go) plan – the owner adds billing, then Storage → Get started (Sydney).
 2. ☐ Write `claude-adapter.js` + `firebase-config.js`; login page; Log out; Users page.
 3. ☐ Deploy rules (`firebase/`), create the first admin user by hand in the console.
 4. ☐ Download backup from claude.ai → dry run → import into the new project.
