@@ -9,10 +9,15 @@ claude.ai artifact https://claude.ai/artifact/4yN7jccXnPYVjhRgWenneS
 `window.claude.use(name)` for `db`, `user`, `assets`, `downloads`, `sample` (see `init()` at the end).
 Opened as a plain file, no data loads or saves.
 
-## Current task: move to Firebase with email/password login
-Follow `docs/MIGRATION.md`. Preferred design: an adapter (`app/claude-adapter.js`) that provides
-`window.claude.use()` backed by Firebase, so the app logic stays unchanged. Ask the user for the
-Firebase web config; never ask for or commit passwords, API keys or service-account files.
+## Website version (Firebase project `oll-warehouse`, Sydney)
+- `web/` is the stand-alone site served by GitHub Pages (root `index.html` redirects to `web/`).
+- `web/index.html` is GENERATED from `app/index.html` by `node tools/build-web.mjs` – edit `app/index.html`,
+  then rebuild; never edit `web/index.html` by hand.
+- `web/claude-adapter.js` provides `window.claude.use()` backed by Firebase (Firestore compat SDK, Auth),
+  plus the login page, first-admin setup, Log out and the Users manager. Files are stored in Firestore
+  (`files` + `fileParts`) unless `window.FIREBASE_FILES="storage"`.
+- Security rules: `firebase/firestore.rules` (published in the console). Keep them in step with the adapter.
+- Never commit passwords, service-account keys or company data backups.
 
 ## Data (database collections)
 items, moves, receipts, batches, stocktakes, suppliers, prices, settings, xrefs,
