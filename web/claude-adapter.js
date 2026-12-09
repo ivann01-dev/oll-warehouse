@@ -68,20 +68,31 @@
 
   /* ---------- styles for login + account box ---------- */
   const css = `
-  #fbLogin{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;
-    background:linear-gradient(160deg,#0f2742 0%,#1d4f86 60%,#1d6fd8 100%);font-family:Inter,system-ui,sans-serif;padding:16px}
-  #fbLogin[hidden]{display:none}
-  #fbLogin .card{background:#fff;color:#14213d;border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.3);
-    width:100%;max-width:380px;padding:28px 26px;display:flex;flex-direction:column;gap:14px}
-  #fbLogin h1{margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em}
-  #fbLogin p{margin:0;color:#64748b;font-size:14px}
-  #fbLogin label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500}
-  #fbLogin input{font:inherit;font-size:15px;padding:11px 12px;border:1px solid #d5dce6;border-radius:9px}
-  #fbLogin input:focus{outline:none;border-color:#1d6fd8;box-shadow:0 0 0 3px #e6f0fc}
-  #fbLogin button{font:inherit;font-weight:600;font-size:15px;padding:11px;border-radius:9px;border:0;cursor:pointer}
-  #fbLogin .go{background:#1d6fd8;color:#fff}
-  #fbLogin .link{background:none;color:#1d6fd8;padding:4px;font-weight:500;font-size:13px}
-  #fbLogin .msg{font-size:13px;min-height:18px;color:#c0362c}
+  #fbLogin,#fbSplash{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;
+    background:#eef2f5;font-family:Inter,system-ui,-apple-system,sans-serif;padding:16px;
+    padding-top:max(16px,env(safe-area-inset-top,0px));padding-bottom:max(16px,env(safe-area-inset-bottom,0px));overflow:auto}
+  #fbSplash{z-index:10000;flex-direction:column;gap:22px;transition:opacity .35s}
+  #fbSplash.out{opacity:0;pointer-events:none}
+  #fbSplash img{width:min(260px,64vw);height:auto;mix-blend-mode:multiply}
+  #fbSplash .t{font-size:19px;font-weight:700;color:#14213d;letter-spacing:-.01em}
+  #fbSplash .spin{width:26px;height:26px;border-radius:50%;border:3px solid #d5dee7;border-top-color:#024c7a;animation:fbspin .8s linear infinite}
+  @keyframes fbspin{to{transform:rotate(360deg)}}
+  #fbLogin[hidden],#fbSplash[hidden]{display:none}
+  #fbLogin .card{background:#fff;color:#14213d;border-radius:22px;border:1px solid #dfe5ec;box-shadow:0 18px 40px rgba(20,40,60,.10);
+    width:100%;max-width:420px;padding:34px 30px 30px;display:flex;flex-direction:column;gap:16px}
+  #fbLogin .logo{display:block;width:min(260px,72%);height:auto;margin:0 auto 6px}
+  #fbLogin h1{margin:0;font-size:clamp(21px,6vw,26px);white-space:nowrap;font-weight:700;letter-spacing:-.02em;text-align:center;color:#111827}
+  #fbLogin p{margin:-6px 0 6px;color:#64748b;font-size:15.5px;text-align:center}
+  #fbLogin label{display:flex;flex-direction:column;gap:8px;font-size:15px;font-weight:600;color:#2b3a4a}
+  #fbLogin input{font:inherit;font-weight:400;font-size:16px;padding:13px 14px;border:1.5px solid #d5dce6;border-radius:12px;background:#fff;color:#111827}
+  #fbLogin input:focus{outline:none;border-color:#024c7a;box-shadow:0 0 0 3px #dbe8f1}
+  #fbLogin button{font:inherit;font-weight:600;font-size:16px;padding:14px;border-radius:12px;border:0;cursor:pointer}
+  #fbLogin .go{background:#0b5d84;color:#fff;margin-top:4px}
+  #fbLogin .go:disabled{opacity:.7}
+  #fbLogin .link{background:none;color:#64748b;padding:4px;font-weight:500;font-size:14px}
+  #fbLogin .link#fbSetup{color:#e34a02}
+  #fbLogin .msg{font-size:14px;min-height:0;color:#c0362c;text-align:center}
+  #fbLogin .msg:empty{display:none}
   #fbLogin .msg.ok{color:#16794a}
   #fbAcct{display:flex;align-items:center;gap:8px;padding:10px 20px 14px;color:var(--rail-ink,#e6edf5);font-size:13px;flex-wrap:wrap}
   #fbAcct b{font-weight:600}
@@ -101,11 +112,27 @@
   `;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
+  /* ---------- opening screen (shown until sign-in is checked) ---------- */
+  const splashAt = Date.now();
+  function showSplash() {
+    if (document.getElementById("fbSplash")) return;
+    const el = document.createElement("div"); el.id = "fbSplash";
+    el.innerHTML = '<img src="icons/oll-logo.jpg" alt="Ocean Logistics Limited"><div class="t">Warehouse Stock Control</div><div class="spin" aria-label="Loading"></div>';
+    (document.body || document.documentElement).appendChild(el);
+  }
+  function hideSplash() {
+    const el = document.getElementById("fbSplash"); if (!el || el.classList.contains("out")) return;
+    setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 400); }, Math.max(0, 900 - (Date.now() - splashAt)));
+  }
+  if (document.body) showSplash(); else document.addEventListener("DOMContentLoaded", showSplash);
+  setTimeout(hideSplash, 12000); // never block the app if sign-in checking stalls
+
   /* ---------- login screen ---------- */
   function loginHtml() {
     return `<form class="card" id="fbForm" autocomplete="on">
-      <h1 id="fbTitle">OLL Warehouse</h1>
-      <p id="fbSub">Sign in to the warehouse system</p>
+      <img class="logo" src="icons/oll-logo.jpg" alt="Ocean Logistics Limited">
+      <h1 id="fbTitle">Warehouse Stock Control</h1>
+      <p id="fbSub">Sign in with your email and password.</p>
       <label id="fbNameWrap" hidden>Your name<input id="fbName" autocomplete="name"></label>
       <label>Email<input id="fbEmail" type="email" autocomplete="username" required></label>
       <label id="fbPassWrap">Password<input id="fbPass" type="password" autocomplete="current-password" required minlength="6"></label>
@@ -125,7 +152,7 @@
     q("fbPass").required = m !== "reset";
     q("fbPass").autocomplete = m === "setup" ? "new-password" : "current-password";
     q("fbSub").textContent = m === "reset" ? "We'll email you a link to set a new password"
-      : m === "setup" ? "Create the first admin account for this warehouse" : "Sign in to the warehouse system";
+      : m === "setup" ? "Create the first admin account for this warehouse" : "Sign in with your email and password.";
     q("fbGo").textContent = m === "reset" ? "Send reset email" : m === "setup" ? "Create admin account" : "Sign in";
     q("fbForgot").textContent = m === "signin" ? "Forgot password?" : "Back to sign in";
   }
@@ -163,7 +190,7 @@
       // Offer first-time setup only while no admin exists yet.
       fs.doc("settings/adminCreated").get().then(d => { q("fbSetup").hidden = d.exists; }, () => { q("fbSetup").hidden = false; });
     }
-    el.hidden = false;
+    el.hidden = false; hideSplash();
     const m = document.getElementById("fbMsg");
     if (msg) { m.textContent = msg; m.className = ok ? "msg ok" : "msg"; }
   }
@@ -340,7 +367,7 @@
         if (!u) { await auth.signOut(); showLogin("This account has no access yet. Ask the warehouse admin to add you."); return; }
         if (u.active === false) { await auth.signOut(); showLogin("This account is switched off. Ask the warehouse admin."); return; }
         me = { uid: user.uid, name: u.name || user.email, email: user.email, role: u.role || "viewer" };
-        hideLogin();
+        hideLogin(); hideSplash();
         drawAccount();
         // keep file links and user names up to date
         fs.collection("files").onSnapshot(s => { s.docs.forEach(x => { const v = x.data(); if (v && v.url) fileUrls[x.id] = v.url; }); }, () => {});
