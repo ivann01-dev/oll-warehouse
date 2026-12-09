@@ -148,6 +148,7 @@ dialog::backdrop{background:rgba(10,14,18,.55)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:var(--r);font-weight:500;z-index:50;max-width:calc(100vw - 32px)}
 .banner{padding:10px 14px;border-radius:var(--r);background:var(--warn-soft);color:var(--warn);font-size:13px}
 .readonly .w{display:none!important}
+body.readonly.canwd .panel.wd{display:block!important}body.readonly.canwd .btn.wd{display:inline-flex!important}
 .rbars{padding:6px 0 10px}
 .rbar{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr) auto;gap:12px;align-items:center;padding:7px 16px}
 .rbar .rl{display:flex;gap:10px;align-items:center;min-width:0}.rbar .rl .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -412,7 +413,7 @@ dialog::backdrop{background:rgba(15,23,42,.45);backdrop-filter:blur(2px)}
         <div class="wrap">
           <div class="head"><div><h1>Withdrawals</h1><p>Upload the daily withdrawal sheet from the warehouse staff. Each row is matched to the warehouse items and the new balances are calculated before anything is deducted.</p></div>
             <div class="actions"><button class="btn" id="btnTemplate" hidden>Download Excel template</button></div></div>
-          <div class="panel w"><div class="panel-b" style="display:flex;flex-direction:column;gap:10px">
+          <div class="panel w wd"><div class="panel-b" style="display:flex;flex-direction:column;gap:10px">
             <label class="drop" id="dropWd" tabindex="0">
               <b>Upload withdrawal sheet</b>
               <span class="muted">Excel or CSV, or photos of a written or printed withdrawal list (up to 5 pages). Item, quantity, withdrawn by, where used, purpose and job no. are picked up.</span>
@@ -474,7 +475,7 @@ dialog::backdrop{background:rgba(15,23,42,.45);backdrop-filter:blur(2px)}
       <section data-view="movements" hidden>
         <div class="wrap">
           <div class="head"><div><h1>Stock in / out</h1><p>Record a single receipt or withdrawal, and see the full movement log.</p></div>
-            <div class="actions"><button class="btn" id="btnExportMoves" hidden>Export CSV</button><button class="btn w" id="btnIn">Stock in</button><button class="btn primary w" id="btnOut">Withdraw</button></div></div>
+            <div class="actions"><button class="btn" id="btnExportMoves" hidden>Export CSV</button><button class="btn w" id="btnIn">Stock in</button><button class="btn primary w wd" id="btnOut">Withdraw</button></div></div>
           <div class="toolbar">
             <input class="inp search" id="mvSearch" placeholder="Search item, reference, person, place, purpose"><select class="inp" id="mvVessel" style="width:auto"><option value="">All vessels</option></select>
             <div class="seg" id="mvSeg"><button data-t="" class="on">All</button><button data-t="IN">In</button><button data-t="OUT">Out</button><button data-t="ADJ">Adjustments</button></div>
@@ -737,7 +738,7 @@ dialog::backdrop{background:rgba(15,23,42,.45);backdrop-filter:blur(2px)}
 "use strict";
 /* ================= state ================= */
 const S={mjobs:[],mvessels:[],personnel:[],assets:[],assetMoves:[],xrefs:[],prices:[],settings:{},items:new Map(),suppliers:new Map(),moves:[],receipts:[],batches:[],stocktakes:[],uid:null,loaded:{items:false}};
-let db=null,userApi=null,sampleFn=null,downloadsApi=null,assetsApi=null,canWrite=true;
+let db=null,userApi=null,sampleFn=null,downloadsApi=null,assetsApi=null,canWrite=true,canWithdraw=true;
 async function keepFile(file){if(!assetsApi||!file||file.size>20*1024*1024)return null;try{const r=await assetsApi.upload(file);return{fileId:r.id}}catch{return null}}
 const fileHref=id=>"/_blob/"+encodeURIComponent(id);
 function fileLink(rec,label){return rec&&rec.fileId?`<a class="btn sm" href="${fileHref(rec.fileId)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(label||"Open file")}</a>`:""}
@@ -748,7 +749,7 @@ function photoLinks(r){return photoIdsOf(r).map((id,i)=>`<a class="btn sm" href=
 function photoThumbs(ids,rmAttr,big){return ids.length?`<div class="pph${big?" pph-big":""}">${ids.map((id,i)=>`<figure><a href="${fileHref(id)}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img src="${fileHref(id)}" alt="Photo of person withdrawing ${i+1}" loading="lazy"></a>${rmAttr?`<button type="button" class="rm" ${rmAttr}="${i}" aria-label="Remove photo">×</button>`:""}</figure>`).join("")}</div>`:""}
 async function shrinkPhoto(file){try{const bmp=await createImageBitmap(file);const k=Math.min(1,1280/Math.max(bmp.width,bmp.height));const c=document.createElement("canvas");c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.82));return b&&b.size<file.size?new File([b],"person-withdrawing.jpg",{type:"image/jpeg"}):file}catch{return file}}
 async function uploadPersonPhotos(files){
-  if(!writeGuard())return [];
+  if(!wdGuard())return [];
   if(!assetsApi){toast("Photos can't be saved from this view. Open the app signed in as an editor.");return []}
   const out=[];for(const f of files){if(!/^image\//.test(f.type||""))continue;const k=await keepFile(await shrinkPhoto(f));if(k?.fileId)out.push(k.fileId);else toast("A photo couldn't be saved. Try again.")}
   return out}
@@ -859,6 +860,7 @@ function fillLists(){
 function fillItemList(){const dl=$("#itemList");const html=itemsArr().map(it=>`<option value="${esc(itemLabel(it))}">`).join("");if(dl._h!==html){dl.innerHTML=html;dl._h=html}}
 function itemFromLabel(v){v=String(v||"").trim();const code=v.split(" · ")[0].trim();for(const it of S.items.values())if(it.sku===code||itemLabel(it)===v)return it;for(const it of S.items.values())if(norm(it.sku)===norm(v)||norm(it.partNo)===norm(v))return it;return null}
 function itemOptions(sel,firstLabel){return `<option value="">${esc(firstLabel)}</option>`+itemsArr().map(it=>`<option value="${esc(it.id)}"${it.id===sel?" selected":""}>${esc(it.sku+" · "+it.name)}</option>`).join("")}
+function wdGuard(){if(!db){toast("The warehouse database isn't connected in this view.");return false}if(!canWrite&&!canWithdraw){toast("You have view-only access to this warehouse.");return false}return true}
 function writeGuard(){if(!db){toast("The warehouse database isn't connected in this view.");return false}if(!canWrite){toast("You have view-only access to this warehouse.");return false}return true}
 async function namesInto(root){if(!userApi)return;const els=[...root.querySelectorAll("[data-uid]")];const ids=[...new Set(els.map(e=>e.dataset.uid).filter(Boolean))];if(!ids.length)return;try{const ps=await userApi.profiles(ids);els.forEach(e=>{const p=ps[e.dataset.uid];e.textContent=p?(p.isMe?"You":(p.name||"Someone")):"Someone"})}catch{}}
 
@@ -1025,7 +1027,7 @@ function showOnHand(){const it=itemFromLabel($("#mItem").value);if((it?.id)!==mL
 $("#mItem").addEventListener("input",showOnHand);$("#mQty").addEventListener("input",showOnHand);
 $("#btnIn").onclick=()=>openMove("IN");$("#btnOut").onclick=()=>openMove("OUT");
 $("#formMove").addEventListener("submit",async e=>{
-  if(e.submitter?.value!=="ok")return;e.preventDefault();if(!writeGuard())return;
+  if(e.submitter?.value!=="ok")return;e.preventDefault();if(!(moveType==="OUT"?wdGuard():writeGuard()))return;
   const it=itemFromLabel($("#mItem").value);const qty=Number($("#mQty").value);
   if(!it){$("#mErr").textContent="Pick an item from the warehouse items list.";return}
   if(!(qty>0)){$("#mErr").textContent="Enter a quantity above zero.";return}
@@ -1409,7 +1411,7 @@ Skip headers, totals and blank rows. qty must be a positive number.
 Sheet content:
 `;
 async function importWithdrawals(fileArg){
-  if(!writeGuard())return;
+  if(!wdGuard())return;
   const files=Array.isArray(fileArg)?fileArg:[fileArg];
   if(isImg(files[0]))return importWithdrawalPhotos(files);
   const file=files[0];
@@ -1480,7 +1482,7 @@ function rVesselUse(){
   $("#vesselUse").querySelectorAll("[data-vgo]").forEach(b=>b.onclick=()=>{fillLists();$("#mvVessel").value=b.dataset.vgo;location.hash="movements"});
 }
 async function postWithdrawals(){
-  if(!writeGuard()||!wd)return;const calc=wdCalc();const idx=wd.rows.map((r,i)=>i).filter(i=>calc[i].state==="ok"||calc[i].state==="check");
+  if(!wdGuard()||!wd)return;const calc=wdCalc();const idx=wd.rows.map((r,i)=>i).filter(i=>calc[i].state==="ok"||calc[i].state==="check");
   const skipped=wd.rows.length-idx.length;
   if(!wdPeople.length){toast("Not registered: take the photo of the person withdrawing first.");return}
   const kept=await (wd.keep||Promise.resolve(null));if(!kept?.fileId){toast("Not registered: the withdrawal list couldn't be saved. Upload or photograph it again.");return}
@@ -1767,8 +1769,8 @@ async function stReportXlsx(){if(!stRep||!downloadsApi)return;try{await loadScri
   try{await downloadsApi.save({filename:st.name.replace(/[\\/:*?"<>|,]/g,"")+" report.xlsx",data:new Blob([XLSX.write(wb,{type:"array",bookType:"xlsx"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})})}catch(e){if(e?.code!="declined")toast("Couldn't save the file.")}}
 
 $("#srXlsx").onclick=()=>stReportXlsx().catch(e=>toast("Couldn't make the Excel file: "+(e.message||e)));
-let vRealWrite=null;
-function setViewerPreview(on){if(on){vRealWrite=canWrite;canWrite=false;document.body.classList.add("readonly")}else{canWrite=vRealWrite??true;document.body.classList.toggle("readonly",!canWrite)}$("#vBar").hidden=!on;$("#vPrev").hidden=on;document.querySelectorAll("dialog[open]").forEach(d=>d.close());render()}
+let vRealWrite=null,vRealWd=null;
+function setViewerPreview(on){if(on){vRealWrite=canWrite;vRealWd=canWithdraw;canWrite=false;canWithdraw=false;document.body.classList.add("readonly");document.body.classList.remove("canwd")}else{canWrite=vRealWrite??true;canWithdraw=vRealWd??true;document.body.classList.toggle("readonly",!canWrite);document.body.classList.toggle("canwd",!canWrite&&canWithdraw)}$("#vBar").hidden=!on;$("#vPrev").hidden=on;document.querySelectorAll("dialog[open]").forEach(d=>d.close());render()}
 $("#vPrev").onclick=()=>setViewerPreview(true);$("#vExit").onclick=()=>setViewerPreview(false);
 async function postStocktake(){
   if(!writeGuard())return;clearTimeout(stSaveT);await saveSt();const counts=stDraft.counts||{};
@@ -2482,7 +2484,7 @@ show();
   db=await claude.use("db");
   if(!db){banner("Sign in to claude.ai to load the warehouse records.");$("#railFoot").textContent="Not connected";return}
   userApi=await claude.use("user");
-  if(userApi){S.uid=await userApi.id();const c=await userApi.can("data.write");if(c===false){canWrite=false;document.body.classList.add("readonly")}
+  if(userApi){S.uid=await userApi.id();const c=await userApi.can("data.write");if(c===false){canWrite=false;document.body.classList.add("readonly");try{canWithdraw=(await userApi.can("stock.withdraw"))===true}catch(e){canWithdraw=false}document.body.classList.toggle("canwd",canWithdraw)}
     try{if(canWrite&&(await userApi.isOwner()||await userApi.canEdit()))$("#vPrev").hidden=false}catch(e){}}
   if(!window.whOffline)$("#btnOffSync").hidden=!canWrite;
   listen(db.collection("items"),a=>{S.items=new Map(a.map(x=>[x.id,x]))},"items");

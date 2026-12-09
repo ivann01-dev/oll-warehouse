@@ -3,6 +3,7 @@ rules_version = '2';
 // Roles live in users/{uid}.role: "admin" | "storekeeper" | "viewer"; users/{uid}.active == false switches a person off.
 //   admin       – everything, including managing users and deleting records
 //   storekeeper – receive, withdraw, stocktake, jobs, purchase list (no deleting, no user management)
+//   withdrawer  – "Withdraw only": can post withdrawals (stock goes down, with photos) and nothing else
 //   viewer      – read only
 // Nobody who is not signed in, or not listed in users, can read or write anything.
 // First-time setup: while settings/adminCreated does not exist, a signed-in person may create
@@ -16,6 +17,10 @@ service cloud.firestore {
     function role()      { return userDoc().data.role; }
     function isAdmin()   { return isMember() && role() == "admin"; }
     function isStaff()   { return isMember() && (role() == "admin" || role() == "storekeeper"); }
+    function isWithdrawer(){ return isMember() && role() == "withdrawer"; }
+    // A withdrawal may only lower an item's quantity; nothing else on the item may change.
+    function isStockDown() { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(["qty","updatedAt"])
+                                    && request.resource.data.qty < resource.data.qty; }
     function noAdminYet(){ return !exists(/databases/$(database)/documents/settings/adminCreated); }
 
     match /users/{uid} {
@@ -39,22 +44,39 @@ service cloud.firestore {
     // Stock movements are the audit trail: staff add them, nobody edits them, only admins delete.
     match /moves/{id} {
       allow read: if isMember();
-      allow create: if isStaff();
+      allow create: if isStaff()
+        || (isWithdrawer() && request.resource.data.type == "OUT" && request.resource.data.delta < 0
+            && request.resource.data.by == request.auth.uid);
       allow update: if false;
       allow delete: if isAdmin();
+    }
+
+    // Withdraw-only accounts: lower item stock, record the sheet, and record tools issued to a person.
+    match /items/{id} {
+      allow update: if isWithdrawer() && isStockDown();
+    }
+    match /batches/{id} {
+      allow create: if isWithdrawer() && request.resource.data.by == request.auth.uid;
+    }
+    match /assets/{id} {
+      allow create: if isWithdrawer() && request.resource.data.status == "issued" && request.resource.data.source == "withdrawal";
+      allow update: if isWithdrawer() && resource.data.status == "returned" && request.resource.data.status == "issued";
+    }
+    match /assetMoves/{id} {
+      allow create: if isWithdrawer() && request.resource.data.type == "ISSUE";
     }
 
     // File links (photos, slips, packing lists) – written when a file is uploaded.
     match /files/{id} {
       allow read: if isMember();
-      allow create: if isStaff();
+      allow create: if isStaff() || isWithdrawer();
       allow update, delete: if isAdmin();
     }
 
     // File contents kept in the database (split into pieces) when Cloud Storage isn't used.
     match /fileParts/{id} {
       allow read: if isMember();
-      allow create: if isStaff() && request.resource.data.d is string && request.resource.data.d.size() <= 750000;
+      allow create: if (isStaff() || isWithdrawer()) && request.resource.data.d is string && request.resource.data.d.size() <= 750000;
       allow update: if false;
       allow delete: if isAdmin();
     }

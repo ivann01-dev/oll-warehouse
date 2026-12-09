@@ -9,6 +9,7 @@
  * Roles live in Firestore users/{uid}: { name, email, role, active }.
  *   admin       – everything + manage users
  *   storekeeper – receive, withdraw, stocktake, jobs, purchase list
+ *   withdrawer  – withdraw only (withdrawal sheets, QR / single withdrawals with both photos); everything else view only
  *   viewer      – read only
  * Security is enforced by firebase/firestore.rules and storage.rules.
  */
@@ -29,6 +30,7 @@
   const MAX_FILE = 15 * 1024 * 1024;       // largest file kept in the database
 
   /* ---------- session state ---------- */
+  const ROLE_TXT = { admin: "Admin", storekeeper: "Storekeeper", withdrawer: "Withdraw only", viewer: "Viewer" };
   let me = null;            // { uid, name, email, role }
   let readyResolve;
   const ready = new Promise(r => (readyResolve = r));
@@ -213,7 +215,7 @@
     if (!foot) return;
     let box = document.getElementById("fbAcct");
     if (!box) { box = document.createElement("div"); box.id = "fbAcct"; foot.parentNode.insertBefore(box, foot.nextSibling); }
-    const roleTxt = { admin: "Admin", storekeeper: "Storekeeper", viewer: "Viewer" }[me.role] || me.role;
+    const roleTxt = ROLE_TXT[me.role] || me.role;
     box.innerHTML = `<span>Signed in as <b></b> <span class="role"></span></span>
       ${me.role === "admin" ? '<button type="button" id="fbUsersBtn">Users</button><button type="button" id="fbImpBtn">Import backup</button>' : ""}
       <button type="button" id="fbOut">Log out</button>`;
@@ -236,7 +238,7 @@
           <b>Add a person</b>
           <div class="row"><input id="fbUName" placeholder="Name"><input id="fbUEmail" type="email" placeholder="Email">
             <input id="fbUPass" type="text" placeholder="Temporary password (6+)">
-            <select id="fbURole"><option value="storekeeper">Storekeeper</option><option value="viewer">Viewer</option><option value="admin">Admin</option></select>
+            <select id="fbURole"><option value="storekeeper">Storekeeper</option><option value="withdrawer">Withdraw only</option><option value="viewer">Viewer</option><option value="admin">Admin</option></select>
             <button class="go" type="button" id="fbUAdd">Add</button></div>
           <div id="fbUMsg" style="font-size:13px"></div>
           <div style="font-size:12.5px;color:#64748b">Give the person their email and temporary password. They can change it with "Forgot password?" on the sign-in screen.</div>
@@ -253,7 +255,7 @@
     const tb = document.getElementById("fbUList"); tb.innerHTML = "";
     s.docs.forEach(doc => {
       const u = doc.data(), tr = document.createElement("tr");
-      tr.innerHTML = `<td></td><td></td><td><select><option value="admin">Admin</option><option value="storekeeper">Storekeeper</option><option value="viewer">Viewer</option></select></td><td><input type="checkbox"></td>`;
+      tr.innerHTML = `<td></td><td></td><td><select><option value="admin">Admin</option><option value="storekeeper">Storekeeper</option><option value="withdrawer">Withdraw only</option><option value="viewer">Viewer</option></select></td><td><input type="checkbox"></td>`;
       tr.children[0].textContent = u.name || ""; tr.children[1].textContent = u.email || "";
       const sel = tr.querySelector("select"), chk = tr.querySelector("input");
       sel.value = u.role || "viewer"; chk.checked = u.active !== false;
@@ -274,7 +276,7 @@
       await second.auth().signOut();
       await fs.doc("users/" + cred.user.uid).set({ name, email, role, active: true, createdAt: Date.now(), createdBy: me.uid });
       q("fbUName").value = q("fbUEmail").value = q("fbUPass").value = "";
-      m.style.color = "#16794a"; m.textContent = name + " added as " + role + ".";
+      m.style.color = "#16794a"; m.textContent = name + " added as " + (ROLE_TXT[role] || role) + ".";
       await listUsers();
     } catch (err) { m.style.color = "#c0362c"; m.textContent = friendly(err); }
   }
@@ -388,7 +390,9 @@
   }
 
   /* ---------- services the app asks for ---------- */
-  const can = r => !!me && (r === "admin" ? me.role === "admin" : me.role === "admin" || me.role === "storekeeper");
+  const can = r => !!me && (r === "admin" ? me.role === "admin"
+    : r === "withdraw" ? ["admin", "storekeeper", "withdrawer"].includes(me.role)
+    : me.role === "admin" || me.role === "storekeeper");
   const services = {
     db: () => fs,
     user: () => ({
@@ -396,12 +400,12 @@
       me: async () => ({ id: me.uid, name: me.name }),
       isOwner: async () => can("admin"),
       canEdit: async () => can("edit"),
-      can: async name => (/write|edit/.test(String(name)) ? can("edit") : null),
+      can: async name => (/withdraw/.test(String(name)) ? can("withdraw") : /write|edit/.test(String(name)) ? can("edit") : null),
       profiles: async ids => { const o = {}; (ids || []).forEach(i => { o[i] = profiles[i] || { name: "" }; }); return o; },
     }),
     assets: () => ({
       upload: async blob => {
-        if (!can("edit")) throw Object.assign(new Error("not allowed"), { code: "not_granted" });
+        if (!can("withdraw")) throw Object.assign(new Error("not allowed"), { code: "not_granted" });
         const id = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
         if (FILES === "storage" && storage) {
           const ref = storage.ref("files/" + id);
