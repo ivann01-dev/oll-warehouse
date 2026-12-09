@@ -188,12 +188,13 @@
     if (!box) { box = document.createElement("div"); box.id = "fbAcct"; foot.parentNode.insertBefore(box, foot.nextSibling); }
     const roleTxt = { admin: "Admin", storekeeper: "Storekeeper", viewer: "Viewer" }[me.role] || me.role;
     box.innerHTML = `<span>Signed in as <b></b> <span class="role"></span></span>
-      ${me.role === "admin" ? '<button type="button" id="fbUsersBtn">Users</button>' : ""}
+      ${me.role === "admin" ? '<button type="button" id="fbUsersBtn">Users</button><button type="button" id="fbImpBtn">Import backup</button>' : ""}
       <button type="button" id="fbOut">Log out</button>`;
     box.querySelector("b").textContent = me.name || me.email;
     box.querySelector(".role").textContent = "· " + roleTxt;
     box.querySelector("#fbOut").onclick = () => auth.signOut().then(() => location.reload());
     const ub = box.querySelector("#fbUsersBtn"); if (ub) ub.onclick = openUsers;
+    const ib = box.querySelector("#fbImpBtn"); if (ib) ib.onclick = openImport;
   }
 
   /* ---------- Users manager (admins) ---------- */
@@ -249,6 +250,84 @@
       m.style.color = "#16794a"; m.textContent = name + " added as " + role + ".";
       await listUsers();
     } catch (err) { m.style.color = "#c0362c"; m.textContent = friendly(err); }
+  }
+
+  /* ---------- Import backup (admins) ----------
+     Reads a "Warehouse backup YYYY-MM-DD.xlsx" made with ⤓ Download backup in the claude.ai version
+     (sheets _json = every record, _files = attached photos/PDFs) and writes it into this database.
+     Same record ids are kept, so running it again updates instead of duplicating. */
+  const IMPORT_COLS = ["items","moves","receipts","batches","stocktakes","suppliers","prices","settings",
+                       "xrefs","assets","assetMoves","personnel","maintJobs","maintVessels"];
+  const XLSX_URL = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+  function loadXlsx() {
+    if (window.XLSX) return Promise.resolve();
+    return new Promise((ok, bad) => { const sc = document.createElement("script"); sc.src = XLSX_URL; sc.onload = ok; sc.onerror = () => bad(new Error("Couldn't load the Excel reader")); document.head.appendChild(sc); });
+  }
+  function openImport() {
+    let d = document.getElementById("fbImport");
+    if (!d) {
+      d = document.createElement("dialog"); d.id = "fbImport"; d.style.cssText = "border:0;border-radius:14px;padding:0;max-width:560px;width:calc(100% - 24px)";
+      d.innerHTML = `<div style="padding:16px 20px;border-bottom:1px solid #e3e8ef;display:flex;justify-content:space-between;align-items:center"><b>Import backup</b><button type="button" id="fbIClose" style="font:inherit;padding:6px 12px;border-radius:8px;border:1px solid #d5dce6;background:#fff;cursor:pointer">Close</button></div>
+        <div style="padding:18px 20px;display:flex;flex-direction:column;gap:12px;font-size:14px">
+          <div>Choose the <b>Warehouse backup ….xlsx</b> file downloaded from the old system (Overview → ⤓ Download backup).
+          Every record and attached photo is copied into this database. Records already here with the same id are updated, not duplicated.</div>
+          <label style="display:inline-flex;align-self:flex-start;padding:10px 16px;border-radius:9px;background:#1d6fd8;color:#fff;font-weight:600;cursor:pointer">Choose backup file<input type="file" id="fbIFile" accept=".xlsx" hidden></label>
+          <div id="fbIStat" style="white-space:pre-line;font-size:13.5px"></div>
+        </div>`;
+      document.body.appendChild(d);
+      d.querySelector("#fbIClose").onclick = () => d.close();
+      d.querySelector("#fbIFile").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) runImport(f); };
+    }
+    d.querySelector("#fbIStat").textContent = "";
+    d.showModal();
+  }
+  async function runImport(file) {
+    const st = document.getElementById("fbIStat"), say = t => { st.style.color = ""; st.textContent = t; };
+    if (me.role !== "admin") { st.textContent = "Only admins can import."; return; }
+    try {
+      say("Reading " + file.name + "…");
+      await loadXlsx();
+      const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      const js = wb.Sheets["_json"];
+      if (!js) throw new Error("This file has no _json sheet – use a backup made with ⤓ Download backup.");
+      const rows = XLSX.utils.sheet_to_json(js, { header: 1, raw: true }).slice(1), parts = {};
+      for (const [c, p, ch] of rows) if (c) (parts[c] = parts[c] || []).push([Number(p), String(ch == null ? "" : ch)]);
+      const cols = {};
+      for (const [c, l] of Object.entries(parts)) { l.sort((a, b) => a[0] - b[0]); cols[c] = JSON.parse(l.map(x => x[1]).join("")); }
+      const files = {}, fsh = wb.Sheets["_files"];
+      if (fsh) for (const [id, p, type, data] of XLSX.utils.sheet_to_json(fsh, { header: 1, raw: true }).slice(1)) {
+        if (!id) continue; (files[id] = files[id] || { type: type || "application/octet-stream", parts: [] }).parts.push([Number(p), String(data == null ? "" : data)]);
+      }
+      const summary = []; let done = 0, total = 0;
+      for (const c of IMPORT_COLS) total += (cols[c] || []).length;
+      for (const c of IMPORT_COLS) {
+        const docs = cols[c] || []; let n = 0;
+        for (let i = 0; i < docs.length; i += 300) {
+          const b = fs.batch();
+          for (const d of docs.slice(i, i + 300)) {
+            const { _id, ...data } = d; if (!_id || (c === "settings" && _id === "adminCreated")) continue;
+            b.set(fs.doc(c + "/" + _id), data); n++;
+          }
+          await b.commit(); done += Math.min(300, docs.length - i);
+          say(`Copying records… ${done} of ${total}`);
+        }
+        summary.push(`${c}: ${n}`);
+      }
+      const skipped = Object.keys(cols).filter(c => !IMPORT_COLS.includes(c));
+      const ids = Object.keys(files); let nf = 0, bad = 0;
+      for (const id of ids) {
+        try {
+          const f = files[id]; f.parts.sort((a, b) => a[0] - b[0]);
+          const b64 = f.parts.map(x => x[1]).join(""), n = Math.ceil(b64.length / PIECE) || 1;
+          for (let i = 0; i < n; i++) await fs.doc("fileParts/" + id + "_" + i).set({ d: b64.slice(i * PIECE, (i + 1) * PIECE) });
+          await fs.doc("files/" + id).set({ parts: n, type: f.type, size: Math.floor(b64.length * 3 / 4), at: Date.now(), imported: true, by: me.uid });
+          nf++;
+        } catch (e) { bad++; console.warn("file", id, e); }
+        say(`Copying records… done (${total}).\nCopying photos and documents… ${nf + bad} of ${ids.length}`);
+      }
+      st.style.color = "#16794a";
+      st.textContent = `Import finished.\n${total} records: ${summary.join(" · ")}\n${nf} photos/documents` + (bad ? ` (${bad} could not be copied)` : "") + (skipped.length ? `\nNot imported: ${skipped.join(", ")}` : "") + `\nThe pages update by themselves.`;
+    } catch (e) { st.style.color = "#c0362c"; st.textContent = "Import stopped: " + friendly(e) + "\nNothing is lost – you can run the import again."; }
   }
 
   /* ---------- auth flow ---------- */

@@ -94,7 +94,9 @@ Either works with the GitHub repo:
    Tested end-to-end against an in-memory Firebase stand-in (setup → app loads → add storekeeper → log out).
 3. ☑ Firestore rules published in the console (9 Dec 2026). First admin is created from the login page ("First time setup"),
    which works only once. Rules re-published with `fileParts` (9 Dec 2026).
-4. ☐ Download backup from claude.ai → dry run → import into the new project.
+4. ☐ Download backup from claude.ai (now includes person photos) → sign in to the website as admin →
+   **Import backup** (bottom of the menu) → choose the file. Data goes straight from the admin's computer into
+   Firestore; `tools/import-backup.mjs` remains as a command-line alternative.
 5. ☐ Test with 2–3 staff: receive, withdraw (QR + photos), stocktake, Week+1, purchase list, reports.
 6. ☐ (Optional) Cloud Function + API key for AI reading.
 7. ☐ Final backup from claude.ai → re-import → switch the team to the new address.

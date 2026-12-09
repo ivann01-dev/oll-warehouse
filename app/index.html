@@ -1531,7 +1531,7 @@ $("#btnBackup").onclick=async()=>{if(!db||!downloadsApi)return;const b=$("#btnBa
     for(const c of BACKUP_COLS){const docs=(await db.collection(c).get()).docs.map(d=>({_id:d.id,...d.data()}));total+=docs.length;info.push([c,docs.length]);
       const keys=[...new Set(docs.flatMap(d=>Object.keys(d)))];const cell=v=>{v=v==null?"":typeof v==="object"?JSON.stringify(v):v;return typeof v==="string"&&v.length>32000?v.slice(0,32000)+" …(full value in _json sheet)":v};
       sheets.push([c,XLSX.utils.aoa_to_sheet(docs.length?[keys,...docs.map(d=>keys.map(k=>cell(d[k])))]:[["(no records)"]])]);
-      const s=JSON.stringify(docs);for(let i=0,p=1;i<s.length;i+=30000,p++)js.push([c,p,s.slice(i,i+30000)]);for(const m of s.matchAll(/"fileId":"([^"\\]+)"/g))fids.add(m[1])}
+      const s=JSON.stringify(docs);for(let i=0,p=1;i<s.length;i+=30000,p++)js.push([c,p,s.slice(i,i+30000)]);for(const m of s.matchAll(/"(?:fileId|photoFileId)":"([^"\\]+)"/g))fids.add(m[1]);for(const d of docs){for(const x of [d.photoIds,d.files]){if(Array.isArray(x))x.forEach(v=>{const id=typeof v==="string"?v:v&&v.fileId;if(id)fids.add(id)})}}}
     const fsh=[["File id","Part","Type","Data"]];let nf=0,miss=0,k=0;
     for(const id of fids){b.textContent=`Adding photos ${++k} of ${fids.size}…`;try{const bl=await fileBlob(id),d=await blobB64(bl);for(let i=0,p=1;i<d.length;i+=30000,p++)fsh.push([id,p,bl.type||"",d.slice(i,i+30000)]);nf++}catch{miss++}}
     info.push([],["Total records",total],["Attached photos and files",nf],[],["Each sheet is one collection; _id is the record id. The _json sheet holds every record exactly, for a full restore. Keep this file somewhere safe outside Claude."]);
