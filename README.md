@@ -49,3 +49,10 @@ CLAUDE.md                 notes for Claude Code when working on this repository
 
 No stock data, photos or keys are stored in this repository. Data is exported from the
 app with **Overview → ⤓ Download backup** and kept somewhere safe (not on GitHub).
+
+## Install on iPhone / Android (app icon)
+The website is an installable web app (manifest + service worker in `web/`).
+- iPhone: open https://ivann01-dev.github.io/oll-warehouse/ in **Safari** → Share → **Add to Home Screen** → Add.
+- Android: open it in Chrome → ⋮ menu → **Install app** / Add to Home screen.
+It opens full screen with the OLL Warehouse icon. Records still need an internet connection.
+Icons are in `web/icons/`; bump `CACHE` in `web/sw.js` if a cached shell file ever looks stale.

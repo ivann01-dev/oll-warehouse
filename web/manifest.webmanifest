@@ -1,0 +1,16 @@
+{
+  "name": "OLL Warehouse",
+  "short_name": "OLL Warehouse",
+  "description": "Warehouse stock control for Ocean Logistics Ltd – Port Vila and Santo.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1f2d3b",
+  "theme_color": "#1f2d3b",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
