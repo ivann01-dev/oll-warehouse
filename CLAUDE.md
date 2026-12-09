@@ -17,6 +17,9 @@ Opened as a plain file, no data loads or saves.
   plus the login page, first-admin setup, Log out and the Users manager. Files are stored in Firestore
   (`files` + `fileParts`) unless `window.FIREBASE_FILES="storage"`.
 - Security rules: `firebase/firestore.rules` (published in the console). Keep them in step with the adapter.
+- Roles (users/{uid}.role): admin, storekeeper, withdrawer ("Withdraw only": withdrawals with both photos, rest view only;
+  app checks `user.can("stock.withdraw")`, controls marked `.wd` stay visible in read-only), viewer.
+- App icon / manifest tags must sit inside `<head>` (build-web.mjs `pwaHead`); rename icon files (-vN) when the icon changes.
 - Never commit passwords, service-account keys or company data backups.
 
 ## Data (database collections)
