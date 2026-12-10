@@ -1,7 +1,7 @@
 // OLL Warehouse – service worker. Makes the site installable as an app and lets the
 // app screen open even with a weak connection. Only this site's own files are cached;
 // Firebase (records, sign-in, photos) is never cached here.
-const CACHE = "oll-wh-v10";
+const CACHE = "oll-wh-v11";
 const SHELL = ["./", "./index.html", "./claude-adapter.js", "./firebase-config.js", "./manifest.webmanifest",
   "./icons/oll-logo.jpg", "./icons/apple-touch-icon-v5.png", "./icons/icon-192-v5.png", "./icons/icon-512-v5.png"];
 self.addEventListener("install", e => {

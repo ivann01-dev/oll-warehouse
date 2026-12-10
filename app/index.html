@@ -140,6 +140,14 @@ tr.prob td{background:color-mix(in srgb,var(--bad-soft) 55%,transparent)}
 /* dialog */
 dialog{border:1px solid var(--line);border-radius:var(--r);padding:0;background:var(--surface);color:var(--ink);width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 40px)}
 dialog::backdrop{background:rgba(10,14,18,.55)}
+.cp-h{font-size:14px;margin:14px 0 6px}
+.cp-t td{vertical-align:top}
+.cp-t .pc{margin:0 4px 4px 0;display:inline-block}
+.cp-off td{opacity:.5}
+.cp-mr{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px;background:var(--surface-2)}
+.cp-pre{white-space:pre-wrap;font-family:var(--mono,monospace);font-size:12.5px;margin:8px 0 0;user-select:all}
+.notice.good{background:var(--good-soft);color:var(--good)}
+
 .dlg-h{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}
 .dlg-h h3{margin:0;font-family:var(--f-display);font-size:22px;text-transform:uppercase}
 .dlg-b{padding:18px;display:flex;flex-direction:column;gap:12px}
@@ -369,7 +377,7 @@ dialog::backdrop{background:rgba(15,23,42,.45);backdrop-filter:blur(2px)}
       <section data-view="maint" hidden>
         <div class="wrap">
           <div class="head"><div><h1>Week+1 maintenance</h1><p>Plan next week's jobs for each vessel, list the spares each job needs, and see straight away what the warehouse can supply. Readiness updates live as stock comes in or goes out.</p></div>
-            <div class="actions"><button class="btn" id="mExport" hidden title="One sheet per vessel: No., Activity / job, Spares / materials needed, Qty, Remarks">⤓ Meeting sheet (Excel)</button><button class="btn w" id="mFleet">Fleet</button><button class="btn w" id="mCarry">Carry over unfinished</button><button class="btn primary w" id="mNew">＋ Add job</button></div></div>
+            <div class="actions"><button class="btn" id="mExport" hidden title="One sheet per vessel: No., Activity / job, Spares / materials needed, Qty, Remarks">⤓ Meeting sheet (Excel)</button><button class="btn w" id="mFleet">Fleet</button><button class="btn w" id="mCarry">Carry over unfinished</button><button class="btn w" id="mPaste" title="Paste WhatsApp messages (or a screenshot) and the jobs and materials are registered for you">📋 Paste from chat</button><button class="btn primary w" id="mNew">＋ Add job</button></div></div>
           <div class="panel"><div class="panel-b wkbar">
             <button class="btn sm" id="mPrev" aria-label="Previous week">◀</button>
             <span class="wk" id="mWkRel"></span><span class="sub" id="mWkDates"></span>
@@ -723,6 +731,20 @@ dialog::backdrop{background:rgba(15,23,42,.45);backdrop-filter:blur(2px)}
   <div class="field full" id="mjPhotoWrap" hidden style="margin-top:12px"><span class="label">Photos for issuing parts * <span class="sub">— both are required, parts are not issued without them</span></span><div class="split"><label class="btn sm" for="camMjSlip" tabindex="0" id="lblCamMjSlip">📄 Photo of withdrawal list</label><input type="file" id="camMjSlip" accept="image/*" capture="environment" hidden><label class="btn sm" for="camMjPer" tabindex="0" id="lblCamMjPer">🧑 Photo of person withdrawing</label><input type="file" id="camMjPer" accept="image/*" capture="environment" multiple hidden></div><span class="sub" id="mjPhotoNote"></span><div id="mjPhotos"></div></div>
   <div class="status-line err" id="mjErr"></div></div>
   <div class="dlg-f"><button class="btn danger" type="button" id="mjDel" hidden>Delete</button><button class="btn" type="button" id="mjIssue" hidden>Issue parts from warehouse</button><span style="flex:1"></span><button class="btn" value="cancel">Cancel</button><button class="btn primary w" value="ok" id="mjSave">Save job</button></div>
+</form></dialog>
+<dialog id="dlgPaste" style="width:min(1180px,calc(100vw - 24px))"><form method="dialog">
+  <div class="dlg-h"><h3>Paste from chat</h3><button class="x" value="cancel" aria-label="Close">×</button></div>
+  <div class="dlg-b">
+    <div id="cpStep1" style="display:flex;flex-direction:column;gap:10px">
+      <p class="sub" style="margin:0">In WhatsApp, long-press the messages → <b>Copy</b> (select several at once), then paste them below. Each vessel heading, job line and material line is picked up; you check everything before it is registered.</p>
+      <textarea id="cpText" class="inp" rows="9" placeholder="Paste the WhatsApp messages here (Ctrl+V / long-press → Paste). You can also paste a screenshot." style="font-family:var(--mono,monospace);font-size:13px;resize:vertical"></textarea>
+      <div class="split"><label class="sub">Register for <select class="inp" id="cpWeek" style="width:auto"></select></label><button type="button" class="btn" id="cpReadBtn">Read messages</button><span id="cpShotWrap"><label class="btn" for="cpShot" tabindex="0" id="lblCpShot">📷 Read a screenshot</label><input type="file" id="cpShot" accept="image/*" multiple hidden></span></div>
+    </div>
+    <div class="status-line" id="cpStatus"></div>
+    <div id="cpPrev"></div>
+    <div id="cpMr"></div>
+  </div>
+  <div class="dlg-f"><span style="flex:1"></span><button class="btn" value="cancel">Close</button><button class="btn primary" type="button" id="cpGo" hidden>Register</button></div>
 </form></dialog>
 <dialog id="dlgFleet" style="width:min(820px,calc(100vw - 32px))"><form method="dialog">
   <div class="dlg-h"><h3>Fleet</h3><button class="x" value="cancel" aria-label="Close">×</button></div>
@@ -2307,6 +2329,227 @@ $("#mBoard").addEventListener("click",e=>{const b=e.target.closest("[data-rdv]")
 $("#mVes").onchange=()=>{mVesSel=$("#mVes").value;render()};$("#mSt").onchange=()=>render();$("#mSearch").addEventListener("input",()=>render());
 $("#mJobs").addEventListener("click",e=>{const tr=e.target.closest("[data-mj]");if(tr&&!e.target.closest("select,button,input,a"))openMJob(tr.dataset.mj)});
 $("#mNew").onclick=()=>openMJob();
+/* ---- Paste from chat: turns copied WhatsApp messages into Week+1 jobs and materials ----
+   Pure functions (no DOM): chatParse(text, ctx) -> {jobs:[...], mats:[...], notes:[...]}
+   ctx = {vessels:[names], today:Date, people:{raw:name}} */
+const CP_UNITS={pcs:"pcs",pc:"pcs",piece:"pcs",pieces:"pcs",nos:"pcs",no:"pcs",x:"pcs",box:"box",boxes:"box",bx:"box",pair:"pair",pairs:"pair",prs:"pair",set:"set",sets:"set",roll:"roll",rolls:"roll",l:"L",ltr:"L",ltrs:"L",litre:"L",litres:"L",liter:"L",liters:"L",kg:"kg",kgs:"kg",m:"m",mtr:"m",mtrs:"m",meter:"m",meters:"m",metre:"m",metres:"m",bottle:"bottle",bottles:"bottle",btl:"bottle",can:"can",cans:"can",tin:"tin",tins:"tin",pail:"pail",pails:"pail",drum:"drum",drums:"drum",bag:"bag",bags:"bag",pack:"pack",packs:"pack",pkt:"pack",unit:"unit",units:"unit",sheet:"sheet",sheets:"sheet",carton:"carton",cartons:"carton",ctn:"carton",length:"length",lengths:"length",gal:"gal",tube:"tube",tubes:"tube",dozen:"dozen"};
+const CP_SPEC=/^(mm|cm|inch|in|"|w|watt|watts|v|volt|volts|btu|amp|amps|a|hp|kw|kva|micron|ton|tons|t|mah|ah|psi|bar|deg|°)$/i;
+const CP_WORDNUM={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,twelve:12,twenty:20};
+const CP_PLACES=[["barge berth","Barge berth"],["warehouse","Warehouse"],["shore side","Shore side"],["shoreside","Shore side"],["workshop","Workshop"],["slipway","Slipway"],["office","Office"],["yard","Yard"]];
+const CP_PEOPLE={"captainjohnfanai":"Capt. John Fanai","henslymahuri":"Hensly Mahuri","rydanielselei":"Ry","karlquicoy":"Karl","+6785448139":"Nickson Bule","6785448139":"Nickson Bule"};
+const CP_FIX=[[/\bair\s*corn\b/gi,"air con"],[/\bair\s*cond\b/gi,"air con"],[/\bflourescent\b/gi,"fluorescent"],[/\bflorescent\b/gi,"fluorescent"],[/^mob$/i,"Mop"],[/\bmachinerys\b/gi,"machinery"],[/\bequipments\b/gi,"equipment"],[/\bhouse\s+keeping\b/gi,"housekeeping"],[/\bwarehaouse\b/gi,"warehouse"],[/\bdics\b/gi,"disc"]];
+const cpFix=s=>{s=String(s||"").trim();for(const[a,b]of CP_FIX)s=s.replace(a,b);return s.charAt(0).toUpperCase()+s.slice(1)};
+const cpStems=s=>new Set(String(s||"").toLowerCase().split(/[^a-z]+/).filter(w=>w.length>=4&&!/^(with|from|that|this|will|need|around|lying|down|area|work|works|next|week|items?|list|for|the|and|all|any|make|sure|good)$/.test(w)).map(w=>w.slice(0,5)));
+const cpNorm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+function cpLev(a,b){if(a===b)return 0;const m=a.length,n=b.length;if(!m||!n)return m||n;let p=Array.from({length:n+1},(_,i)=>i);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+const cpCore=s=>cpNorm(String(s).replace(/^\s*(vessel\s*[:\-]?|tag|tug|barge|lct|mv|m\/v|tb|for)\s+/i,"").replace(/^\s*(tug|barge|lct|mv)\s+/i,""));
+function cpTitle(s){return String(s).toLowerCase().replace(/(^|[\s(\/-])([a-z])/g,(m,a,b)=>a+b.toUpperCase())}
+function cpPerson(raw,people){const r=String(raw||"").replace(/^[~\s]+/,"").trim();const k=cpNorm(r).replace(/\d+$/,"");const k2=cpNorm(r);
+  const P={...CP_PEOPLE,...(people||{})};if(P[k2])return P[k2];if(P[k])return P[k];
+  if(/^\+?[\d\s]+$/.test(r))return r;return r.replace(/\d+$/,"").trim()}
+/* which vessel / place a short heading line names, or null */
+function cpVessel(line,vessels){
+  let t=String(line||"").replace(/[*_~]/g,"").replace(/[:\-–]\s*$/,"").trim();if(!t||t.length>40)return null;
+  const explicit=/^\s*(vessel|tag|tug|barge|lct|mv)\b/i.test(t);t=t.replace(/^\s*vessel\s*[:\-]?\s*/i,"");
+  for(const [k,v] of CP_PLACES)if(cpNorm(t)===cpNorm(k))return{vessel:"Shore side",place:v};
+  const c=cpCore(t);if(!c)return null;
+  let best=null,bd=99;for(const v of vessels){const vc=cpCore(v);if(!vc)continue;const d=cpLev(c,vc);if(d<bd){bd=d;best=v}}
+  if(best&&bd<=Math.max(1,Math.floor(cpCore(best).length/5)))return{vessel:best};
+  if(explicit&&t.split(/\s+/).length<=4)return{vessel:cpTitle(t.replace(/^\s*tag\s+/i,"Tug "))};
+  return null}
+/* split a material line into one or more {name, qty, unit, qtyGiven} */
+function cpMaterials(line){
+  let s=String(line).replace(/^[\s*•·‧\-–•]+/,"").replace(/^\d+[.)]\s+/,"").replace(/^(please\s+)?(need(ed)?|requesting|request|requires?|required|supply|get)\s+(of\s+)?/i,"").trim();if(!s)return[];
+  s=s.replace(/^(\d+(?:\.\d+)?\s*[a-z]*)\s+of\s+/i,"$1 ");
+  s=s.replace(/(\d)\s*[x×]\s*(?=\d)/gi,"$1 x ");
+  const toks=s.match(/\S+/g)||[];const out=[];let cur=[],q=null,u="";
+  const flush=()=>{const name=cur.join(" ").replace(/^[\s,;:\-–]+|[\s,;:\-–]+$/g,"").trim();if(name)out.push({name,qty:q==null?1:q,unit:u||"pcs",qtyGiven:q!=null});cur=[];q=null;u=""};
+  const clean=t=>t.toLowerCase().replace(/[.,;:)]+$/,"").replace(/^\(/,"");
+  for(let i=0;i<toks.length;i++){const t=toks[i],low=clean(t),nx=clean(toks[i+1]||"");let m;
+    if(q==null&&(m=low.match(/^[x×](\d+(?:\.\d+)?)$/))){q=+m[1];if(cur.length)flush();continue}
+    if(q==null&&(m=low.match(/^(\d+(?:\.\d+)?)[x×]$/))){if(cur.length)flush();q=+m[1];continue}
+    if(low==="size"&&/^\d/.test(nx)){cur.push(t,toks[i+1]);i++;continue}
+    if((m=low.match(/^(\d+(?:\.\d+)?)([a-z]+)$/))&&CP_UNITS[m[2]]&&m[2]!=="x"&&(m[2]!=="m"||!cur.length)){
+      if(q==null){q=+m[1];u=CP_UNITS[m[2]];if(cur.length)flush()}else cur.push(t);continue}
+    const isNum=/^\d+(?:\.\d+)?$/.test(low),wn=!cur.length&&q==null&&CP_WORDNUM[low]!=null;
+    if((isNum||wn)&&q==null){const n=wn?CP_WORDNUM[low]:+low;
+      if(nx&&CP_SPEC.test(nx)){cur.push(t);continue}
+      if(nx==="x"||nx==="×"){if(cur.length)flush();q=n;i++;continue}
+      if(nx&&CP_UNITS[nx]){q=n;u=CP_UNITS[nx];i++;if(cur.length)flush();continue}
+      if(!cur.length){q=n;continue}
+      q=n;flush();continue}
+    cur.push(t)}
+  if(cur.length&&q==null&&out.length&&(/^(size|for|\(|with|-)/i.test(cur[0])||cur.length<=2)){out[out.length-1].name+=" "+cur.join(" ");cur=[]}
+  flush();return out}
+const CP_SKIP=/^(jobs?\s*(for|next)|next\s*week|work\s*plans?|items?\s*:?$|hi\b|hello|good\s*(morning|afternoon|day)|thanks?|thank\s*you|noted|ok(ay)?\b|regards)/i;
+const CP_MATHEAD=/(materials?|tools?|spares?|consumables?)\b.*(list|need|for|required)|\blist of (materials|tools|items)|^materials?\b|^tools?\b/i;
+const CP_JOBVERB=/\b(install|installation|repair|replace|change|fix|check|service|clean|paint|weld|remove|secure|lash|house\s*keeping|housekeeping|inspect|standby|tidy|cut|reposition|prepare|get|finish|overhaul|test|grease|top\s*up|mount|fabricate|survey)\b/i;
+function cpParseHeader(l){
+  let m=l.match(/^\[([^\]]+)\]\s*([^:]{1,60}?):\s?(.*)$/);if(m)return{stamp:m[1],sender:m[2],rest:m[3]};
+  m=l.match(/^(\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4}),?\s+(\d{1,2}:\d{2}(?:\s?[ap]\.?m\.?)?)\s+[-–]\s+([^:]{1,60}?):\s?(.*)$/i);if(m)return{stamp:m[1]+" "+m[2],sender:m[3],rest:m[4]};
+  return null}
+function cpDate(stamp,today){const m=String(stamp).match(/(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4})/);if(!m)return null;let y=+m[3];if(y<100)y+=2000;
+  const a=new Date(y,+m[1]-1,+m[2]),b=new Date(y,+m[2]-1,+m[1]);const ok=d=>!isNaN(d)&&d<=new Date(today.getTime()+864e5);
+  const c=[a,b].filter((d,i)=>ok(d)&&(i===0?+m[1]<=12:+m[2]<=12));if(!c.length)return null;c.sort((x,y)=>Math.abs(today-x)-Math.abs(today-y));return c[0]}
+function chatParse(text,ctx){
+  ctx=ctx||{};const vessels=ctx.vessels||[];const today=ctx.today||new Date();
+  const msgs=[];let curMsg=null;
+  for(const raw of String(text||"").replace(/\r/g,"").split("\n")){const h=cpParseHeader(raw.trim());
+    if(h){curMsg={sender:h.sender,date:cpDate(h.stamp,today),lines:[h.rest]};msgs.push(curMsg)}
+    else{if(!curMsg){curMsg={sender:"",date:null,lines:[]};msgs.push(curMsg)}curMsg.lines.push(raw)}}
+  const jobs=[],mats=[],notes=[],groups=[];
+  for(const msg of msgs){
+    const who=msg.sender?cpPerson(msg.sender,ctx.people):"";const whoRaw=String(msg.sender||"").replace(/^[~\s]+/,"").trim();
+    let ves=null,place="",mode="jobs",group="",lastJob=null;
+    const L=msg.lines.map(x=>String(x).replace(/\u200e|\u200f/g,"").trim());
+    for(let li=0;li<L.length;li++){const l=L[li];if(!l)continue;
+      const plain=l.replace(/[*_~]/g,"").trim();
+      if(/^(note|nb|remarks?)\s*[:\-]/i.test(plain)){notes.push({text:plain,who,vessel:ves,place});const mm=plain.match(/[x×]\s*(\d+)/i);if(mm){for(const g of groups)if(g.who===who&&plain.toLowerCase().includes(g.name.toLowerCase()))g.mult=+mm[1]}continue}
+      const v=(plain.length<=40&&!/\d+\s*(pcs?|x|box|pairs?)\b/i.test(plain))?cpVessel(plain,vessels):null;
+      const capsHead=plain.length<=30&&/^[A-Z][A-Z\s&\/-]+:?$/.test(plain);
+      if(v){ves=v.vessel;place=v.place||"";if(!/material|tool/i.test(plain))mode=mode==="mats"&&!/^\s*(vessel|tag|tug)/i.test(plain)?mode:"jobs";group="";continue}
+      if(capsHead&&!CP_MATHEAD.test(plain)){ves=ves&&!place?ves:"Shore side";place=cpTitle(plain.replace(/:$/,""));mode="jobs";continue}
+      if(CP_MATHEAD.test(plain)&&plain.length<=60&&!/^\s*(\d+[.)]|[-•*·‧])/.test(plain)){mode="mats";group="";continue}
+      if(CP_SKIP.test(plain)||/:\s*$/.test(plain)&&plain.length<=40&&!/^\s*(\d+[.)]|[-•*·‧])/.test(plain)){continue}
+      const body=plain.replace(/^[\s*•·‧\-–•]+/,"").replace(/^\d+[.)]\s*/,"").trim();if(!body)continue;
+      if(mode==="mats"){
+        if(CP_UNITS[body.toLowerCase().replace(/[.,]$/,"")]&&mats.length){const pm=mats[mats.length-1];pm.unit=CP_UNITS[body.toLowerCase().replace(/[.,]$/,"")];pm.qtyGiven=true;continue}
+        const numbered=/^\s*\d+[.)]\s+/.test(plain);const ms=cpMaterials(body);
+        let nxt="";for(let k=li+1;k<L.length;k++)if(L[k]){nxt=L[k];break}
+        if(numbered&&ms.length===1&&!ms[0].qtyGiven&&!/\d/.test(body)&&(body.split(/\s+/).length<=6||nxt&&!/^\s*\d+[.)]/.test(nxt))){group=body;groups.push({name:body,who,mult:1});continue}
+        for(const m of ms)mats.push({...m,name:cpFix(m.name),who,whoRaw,vessel:ves,place,group,date:msg.date});continue}
+      if(!ves&&!/^\s*(\d+[.)]|[-•*·‧])/.test(plain)&&!CP_JOBVERB.test(body)&&!/^\d/.test(body))continue;
+      const job={title:body,vessel:ves||"",place,who,whoRaw,date:msg.date,notes:[],pri:/cyclone|urgent|asap|emergency|safety|leak/i.test(body)?"H":"M"};
+      const lead=body.match(/^(\d+)\s*[x×]\s*/i)||body.match(/^(\d+)\s+(?=\D)/i)||body.match(/^(?:install(?:ation)?\s+(?:of\s+)?|supply\s+(?:of\s+)?|need\s+)(\d+)\s+(?:new\s+)?/i);
+      if(lead){const ms=cpMaterials(body.replace(/^(?:install(?:ation)?\s+(?:of\s+)?|supply\s+(?:of\s+)?|need\s+)/i,"").replace(/^(\d+)\s+new\s+/i,"$1 "));
+        if(ms.length){job.title=CP_JOBVERB.test(body)?body:"Install "+body;for(const m of ms)mats.push({...m,name:cpFix(m.name),who,whoRaw,vessel:ves,place,group:"",date:msg.date,forJob:job})}}
+      job.title=cpFix(job.title);
+      jobs.push(job);lastJob=job}
+  }
+  for(const j of jobs){if(!j.vessel)j.vessel=""}
+  const out=[];const byGroup=new Map();
+  for(const m of mats){if(m.forJob){out.push(m);continue}const k=m.who+"|"+m.group;if(!byGroup.has(k))byGroup.set(k,[]);byGroup.get(k).push(m)}
+  for(const [k,list] of byGroup){const g=groups.find(x=>x.who+"|"+x.name===k);const mult=g?g.mult:1;
+    const cand=jobs.filter(j=>j.who===list[0].who&&(!list[0].vessel||j.vessel===list[0].vessel));
+    const key=list[0].group||list.map(m=>m.name).join(" ");const ks=cpStems(key);
+    const scored=cand.map((j,i)=>{const js=cpStems(j.title);let sc=0;ks.forEach(w=>{if(js.has(w))sc++});return{j,sc,i}}).filter(x=>x.sc>0).sort((a,b)=>b.sc-a.sc||a.i-b.i);
+    const pick=[];for(const x of scored){if(pick.length>=mult)break;if(pick.some(p=>p.place===x.j.place&&p.vessel===x.j.vessel))continue;pick.push(x.j)}
+    if(!pick.length){for(const m of list)out.push({...m,forJob:null});continue}
+    for(const j of pick)for(const m of list)out.push({...m,forJob:j,vessel:j.vessel,place:j.place})}
+  return{jobs,mats:out,notes,groups,messages:msgs.length}}
+
+
+/* ---- Paste from chat: UI (Week+1 maintenance) ---- */
+let cpRes=null,cpDone=null;
+const CP_SANTO=it=>it&&it.wh==="Santo";
+const cpStem=w=>{w=w.toLowerCase().replace(/s$/,"");return w.slice(0,5)};
+const cpStemSet=s=>new Set(String(s||"").toLowerCase().split(/[^a-z]+/).filter(w=>w.length>=3&&!/^(with|for|and|the|new|size|from|each|per|type|set|pcs|watt|piece)$/.test(w)).map(cpStem));
+function cpMatchStock(name){
+  const m=matchItem({description:name});if(m){const it=S.items.get(m.id);if(it)return it}
+  const ns=cpStemSet(name);if(!ns.size)return null;let best=null,bs=0,bh=0;
+  for(const it of S.items.values()){const is=cpStemSet(it.name+" "+(it.spec||""));let hit=0;ns.forEach(w=>{if(is.has(w))hit++});
+    const sc=hit/ns.size;if(hit<Math.min(2,ns.size)||sc<0.5)continue;
+    const pv=CP_SANTO(it)?0:1,have=Number(it.qty)||0;
+    if(sc>bs||sc===bs&&(pv>bh||pv===bh&&have>(Number(best?.qty)||0))){best=it;bs=sc;bh=pv}}
+  return best}
+function cpStock(m){const it=m.itemId?S.items.get(m.itemId):null;const q=Number(m.qty)||0;
+  if(!it)return{k:"none",t:"Not in stock",cls:"short"};const have=Number(it.qty)||0;
+  if(CP_SANTO(it))return{k:"none",t:"Santo only ("+fmtQ(have)+")",cls:"ord"};
+  if(have<=0)return{k:"none",t:"Not in stock",cls:"short"};
+  if(have>=q)return{k:"ok",t:"In stock ("+fmtQ(have)+")",cls:"ok"};
+  return{k:"part",t:"Short – "+fmtQ(have)+" of "+fmtQ(q),cls:"ord"}}
+function cpVessels(){return[...new Set([...fleetNames(),"Shore side"])]}
+function cpWeekOpts(sel){let h="";for(let i=0;i<4;i++){const k=wkAdd(wkKey(Date.now()),i);h+=`<option value="${k}"${k===sel?" selected":""}>${esc(wkRel(k))} · ${esc(wkDates(k))}</option>`}return h}
+function openPaste(){if(!writeGuard())return;cpRes=null;cpDone=null;
+  $("#cpText").value="";$("#cpWeek").innerHTML=cpWeekOpts(mWeek||wkAdd(wkKey(Date.now()),1));$("#cpStatus").textContent="";$("#cpPrev").innerHTML="";$("#cpMr").innerHTML="";
+  $("#cpShotWrap").hidden=!sampleFn;$("#cpGo").hidden=true;$("#cpStep1").hidden=false;$("#dlgPaste").showModal();setTimeout(()=>$("#cpText").focus(),50)}
+function cpSetStatus(t,err){const s=$("#cpStatus");s.textContent=t||"";s.classList.toggle("err",!!err)}
+function cpRead(){const txt=$("#cpText").value;if(!txt.trim()){cpSetStatus("Paste the WhatsApp messages first.",true);return}
+  const r=chatParse(txt,{vessels:cpVessels(),today:new Date()});const wk=$("#cpWeek").value;
+  r.jobs.forEach(j=>{j.on=true;j.week=wk;j.dup=S.mjobs.some(x=>x.week===wk&&norm(x.vessel)===norm(j.vessel)&&x.status!=="cancelled"&&(norm(x.title)===norm(j.title)||similarity(x.title,j.title)>=0.8));if(j.dup)j.on=false});
+  r.mats.forEach(m=>{const it=cpMatchStock(m.name);m.itemId=it?it.id:"";m.ji=m.forJob?r.jobs.indexOf(m.forJob):-1});
+  cpRes=r;if(!r.jobs.length&&!r.mats.length){cpSetStatus("No jobs found. Copy the messages from WhatsApp (long-press → Copy) and paste them here.",true);$("#cpPrev").innerHTML="";$("#cpGo").hidden=true;return}
+  const d=r.jobs.filter(j=>j.dup).length;cpSetStatus(`Found ${r.jobs.length} job${r.jobs.length===1?"":"s"} and ${r.mats.length} material line${r.mats.length===1?"":"s"} in ${r.messages} message${r.messages===1?"":"s"}.${d?` ${d} already registered (left unticked).`:""} Check them, then press Register.`);cpDraw()}
+function cpDraw(){const r=cpRes;if(!r)return;const vl=cpVessels().map(v=>`<option value="${esc(v)}">`).join("");
+  const jobOpt=sel=>`<option value="-1">— not linked —</option>`+r.jobs.map((j,i)=>`<option value="${i}"${i===sel?" selected":""}>${i+1}. ${esc((j.place||j.vessel||"?")+" – "+j.title.slice(0,50))}</option>`).join("");
+  const matsOf=i=>r.mats.filter(m=>m.ji===i);
+  $("#cpPrev").innerHTML=`<datalist id="cpVesList">${vl}</datalist>
+   <h3 class="cp-h">Jobs</h3><div class="tbl-wrap"><table class="cp-t"><thead><tr><th></th><th>#</th><th>Vessel / place</th><th>Job</th><th>Assigned to</th><th>Priority</th><th>Materials</th></tr></thead><tbody>${r.jobs.map((j,i)=>`<tr class="${j.on?"":"cp-off"}">
+     <td><input type="checkbox" class="chk" data-cpon="${i}"${j.on?" checked":""} aria-label="Register job ${i+1}"></td><td class="sub">${i+1}</td>
+     <td style="min-width:150px"><input class="tbl-inp" list="cpVesList" data-cpj="${i}" data-k="vessel" value="${esc(j.vessel)}" placeholder="Vessel (required)" style="${j.vessel?"":"border-color:var(--bad)"}">${j.place?`<div class="sub" style="margin-top:3px"><input class="tbl-inp" data-cpj="${i}" data-k="place" value="${esc(j.place)}" placeholder="Place / equipment"></div>`:""}</td>
+     <td style="min-width:300px;width:40%"><textarea class="tbl-inp" rows="2" data-cpj="${i}" data-k="title" style="resize:vertical;font:inherit">${esc(j.title)}</textarea>${j.dup?`<div class="sub" style="color:var(--bad)">Already registered for this week</div>`:""}</td>
+     <td style="min-width:130px"><input class="tbl-inp" data-cpj="${i}" data-k="who" value="${esc(j.who)}" list="mPeopleList"></td>
+     <td style="min-width:100px"><select class="tbl-inp" data-cpj="${i}" data-k="pri"><option value="H"${j.pri==="H"?" selected":""}>High</option><option value="M"${j.pri==="M"?" selected":""}>Medium</option><option value="L"${j.pri==="L"?" selected":""}>Low</option></select></td>
+     <td>${matsOf(i).map(m=>{const s=cpStock(m);return `<span class="pc ${s.cls}" title="${esc(s.t)}">${esc(m.name)} ×${fmtQ(m.qty)}</span>`}).join(" ")||`<span class="sub">—</span>`}</td></tr>`).join("")}</tbody></table></div>
+   ${r.mats.length?`<h3 class="cp-h">Materials</h3><div class="tbl-wrap"><table class="cp-t"><thead><tr><th>For job</th><th>Material</th><th class="num">Qty</th><th>Unit</th><th>Warehouse item</th><th>Stock</th><th></th></tr></thead><tbody>${r.mats.map((m,k)=>{const s=cpStock(m);return `<tr>
+     <td style="min-width:200px"><select class="tbl-inp" data-cpm="${k}" data-k="ji">${jobOpt(m.ji)}</select></td>
+     <td style="min-width:170px"><input class="tbl-inp" data-cpm="${k}" data-k="name" value="${esc(m.name)}"></td>
+     <td class="num"><input class="tbl-inp n" type="number" min="0" step="any" data-cpm="${k}" data-k="qty" value="${m.qty}" style="width:70px;min-width:60px"></td>
+     <td><input class="tbl-inp" data-cpm="${k}" data-k="unit" value="${esc(m.unit)}" style="width:70px;min-width:60px"></td>
+     <td style="min-width:200px"><select class="tbl-inp" data-cpm="${k}" data-k="itemId">${itemOptions(m.itemId,"— not in warehouse items —")}</select></td>
+     <td><span class="pc ${s.cls}">${esc(s.t)}</span></td><td><button type="button" class="btn sm" data-cpx="${k}" aria-label="Remove line">×</button></td></tr>`}).join("")}</tbody></table></div>`:""}
+   ${r.notes.length?`<div class="notice" style="margin-top:10px">${r.notes.map(n=>esc((n.who?n.who+": ":"")+n.text)).join("<br>")}</div>`:""}`;
+  const on=r.jobs.filter(j=>j.on).length;const g=$("#cpGo");g.hidden=false;g.disabled=!on;g.textContent=`Register ${on} job${on===1?"":"s"}`;
+  const box=$("#cpPrev");
+  box.querySelectorAll("[data-cpon]").forEach(c=>c.onchange=()=>{r.jobs[+c.dataset.cpon].on=c.checked;cpDraw()});
+  box.querySelectorAll("[data-cpj]").forEach(el=>el.onchange=()=>{r.jobs[+el.dataset.cpj][el.dataset.k]=el.value.trim();if(el.dataset.k==="vessel")cpDraw()});
+  box.querySelectorAll("[data-cpm]").forEach(el=>el.onchange=()=>{const m=r.mats[+el.dataset.cpm],k=el.dataset.k;
+    if(k==="ji")m.ji=+el.value;else if(k==="qty")m.qty=Number(el.value)||0;else if(k==="name"){m.name=el.value.trim();if(!m.itemId){const it=cpMatchStock(m.name);m.itemId=it?it.id:""}}else m[k]=el.value;cpDraw()});
+  box.querySelectorAll("[data-cpx]").forEach(b=>b.onclick=()=>{r.mats.splice(+b.dataset.cpx,1);cpDraw()})}
+async function cpRegister(){const r=cpRes;if(!r||!writeGuard())return;const jobs=r.jobs.map((j,i)=>({j,i})).filter(x=>x.j.on);
+  const miss=jobs.filter(x=>!x.j.vessel||!x.j.title);if(miss.length){cpSetStatus("Fill in the vessel and job for every ticked row (marked in red).",true);return}
+  const btn=$("#cpGo");btn.disabled=true;btn.textContent="Registering…";
+  let n=Number((nextJobNo().match(/\d+/)||[1])[0]);const made=[];
+  try{for(const {j,i} of jobs){const parts=r.mats.filter(m=>m.ji===i&&m.name).map(m=>{const it=m.itemId?S.items.get(m.itemId):null;return{issued:0,itemId:it?it.id:"",name:it?it.name:m.name,asked:m.name,qty:Number(m.qty)||0,sku:it?it.sku:"",unit:m.unit||it?.unit||"pcs"}});
+      const no="MJ-"+String(n++).padStart(4,"0");const when=j.date?fmtD(j.date):"";
+      const doc={assignee:j.who||"",by:S.uid||"",createdAt:Date.now(),day:"",equipment:j.place||"",hours:null,no,notes:"From chat"+(j.whoRaw?": "+j.whoRaw:"")+(when?" ("+when+")":""),parts,priority:j.pri||"M",status:"planned",title:j.title,type:/^(check|inspect)/i.test(j.title)?"Inspection":/(repair|fix|replace)/i.test(j.title)?"Corrective / repair":"",updatedAt:Date.now(),vessel:j.vessel,week:j.week,source:"chat"};
+      const ref=await db.collection("maintJobs").add(doc);made.push({id:ref.id,...doc,_i:i})}
+    mWeek=jobs[0].j.week;cpDone=made;toast(`Registered ${made.length} job${made.length===1?"":"s"} for ${wkRel(mWeek)}`);render();cpDrawMr()}
+  catch(e){cpSetStatus(`Stopped after ${made.length} job(s): ${e.message||e.code}`,true);btn.disabled=false;btn.textContent="Register the rest"}}
+/* ---- MRs for materials (one per requester + vessel/place), in the PR register format ---- */
+function mrVes(j){if(norm(j.vessel)==="shoreside"&&j.equipment)return cpTitle(j.equipment);let v=String(j.vessel||"").replace(/^(tug|barge|lct|mv)\s+/i,"");if(/^barge berth$/i.test(j.vessel))v="Barge Berth";if(/^farm\s*cove$/i.test(v))v="Farm Cove";return v}
+function cpMrGroups(){const G=new Map();for(const j of (cpDone||[])){if(!j.parts.length)continue;const k=(j.assignee||"?")+"|"+mrVes(j);if(!G.has(k))G.set(k,{who:j.assignee||"",ves:mrVes(j),jobs:[],lines:[]});const g=G.get(k);g.jobs.push(j);
+    for(const p of j.parts){const ex=g.lines.find(l=>l.itemId&&l.itemId===p.itemId||!p.itemId&&!l.itemId&&norm(l.name)===norm(p.name));if(ex){ex.qty+=p.qty;continue}g.lines.push({...p})}}
+  return[...G.values()]}
+function cpMrText(g,no){const L=[];let need=[];g.lines.forEach((p,i)=>{const s=cpStock(p);let t=`${i+1}. ${cpTitle(p.asked||p.name).replace(/\b(With|Of|For|And|In|On|To|The)\b/g,w=>w.toLowerCase()).replace(/\bBtu\b/g,"BTU")} - ${fmtQ(p.qty)} ${p.unit||"pcs"}`;
+    if(s.k==="ok")t+=" - available in our warehouse";else if(s.k==="part"){t+=" - partially available in our warehouse, balance for procurement";need.push(i+1)}else need.push(i+1);L.push(t)});
+  const tag=g.who||"…";const last=need.length===0?`@${tag} items are available in our warehouse, can we ask one of your team to withdraw at the warehouse?`:need.length===g.lines.length?"@roy kindly please proceed with the items for procurement":`@roy kindly please proceed with item no. ${need.length===1?need[0]:need.slice(0,-1).join(", ")+" and "+need[need.length-1]} for procurement`;
+  return `${no} / P2\n@${tag} acknowledged\nVessel: ${g.ves||"(please confirm)"}\nItems:\n${L.join("\n")}\n\n${last}`}
+function cpMrNo(seq){const d=new Date();return "MR-"+String(d.getDate()).padStart(2,"0")+String(d.getMonth()+1).padStart(2,"0")+"-"+seq}
+function cpDrawMr(){$("#cpStep1").hidden=true;$("#cpGo").hidden=true;const gs=cpMrGroups();
+  const done=`<div class="notice good"><b>${cpDone.length} job${cpDone.length===1?"":"s"} registered</b> for ${esc(wkRel(cpDone[0].week))} (${esc(cpDone[0].no)} to ${esc(cpDone[cpDone.length-1].no)}).</div>`;
+  if(!gs.length){$("#cpPrev").innerHTML=done;$("#cpMr").innerHTML=`<p class="sub">No materials were listed, so no MR is needed.</p>`;return}
+  const start=(Number(S.settings.mrLast)||0)+1;
+  $("#cpPrev").innerHTML=done;
+  $("#cpMr").innerHTML=`<div class="panel-h" style="padding:0;border:0"><h3 class="cp-h" style="margin:0">Material requests (MR)</h3><label class="split sub">First MR running no. <input class="inp" id="cpMrSeq" type="number" min="1" value="${start}" style="width:90px"></label></div>
+   <p class="sub">One MR per requester and vessel. Check the running number against the last MR in your PR register, then <b>Copy</b> and paste it into <b>OLL MATERIAL/SPARE REQUEST</b>. Your PR register check picks posted MRs up from the group.</p>
+   <div id="cpMrList"></div>`;
+  const draw=()=>{const s0=Number($("#cpMrSeq").value)||start;$("#cpMrList").innerHTML=gs.map((g,i)=>{const no=cpMrNo(s0+i);return `<div class="cp-mr"><div class="split" style="justify-content:space-between"><b>${esc(no)} · ${esc(g.who||"?")} · ${esc(g.ves)}</b><button type="button" class="btn sm primary" data-cpcopy="${i}">Copy</button></div><pre class="cp-pre" id="cpMrT${i}">${esc(cpMrText(g,no))}</pre></div>`}).join("");
+    $("#cpMrList").querySelectorAll("[data-cpcopy]").forEach(b=>b.onclick=async()=>{const i=+b.dataset.cpcopy,g=gs[i],no=cpMrNo((Number($("#cpMrSeq").value)||start)+i),txt=cpMrText(g,no);
+      let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch{const r=document.createRange();r.selectNodeContents($("#cpMrT"+i));const sel=getSelection();sel.removeAllRanges();sel.addRange(r)}
+      b.textContent=ok?"Copied ✓":"Selected – press Ctrl+C";
+      try{const seq=Number(no.split("-").pop());if(seq>(Number(S.settings.mrLast)||0))await db.doc("settings/general").set({...S.settings,mrLast:seq});
+        for(const j of g.jobs)if(!String(j.notes||"").includes(no)){j.notes=no+" · "+(j.notes||"");await db.doc("maintJobs/"+j.id).update({notes:j.notes,updatedAt:Date.now()})}}catch{}})};
+  $("#cpMrSeq").oninput=draw;draw()}
+/* ---- screenshots: Claude reads them into the same text format ---- */
+async function cpShots(files){if(!sampleFn){cpSetStatus("Reading screenshots needs Claude, which isn't available in this view. Copy the text from WhatsApp instead.",true);return}
+  try{const lim=await sampleFn.limits().catch(()=>null);const maxImg=lim?.images?Math.min(lim.images.maxCount,5):0;
+    const images=await photosFrom(files,maxImg,t=>toast(t));if(!images.length){cpSetStatus("No screenshot found.",true);return}
+    cpSetStatus("Claude is reading the screenshot"+(images.length>1?"s":"")+"… usually 10–30 seconds.");
+    const today=new Date();const prompt=`These are screenshots of WhatsApp group messages about next week's maintenance jobs and the materials needed. Transcribe EVERY message exactly, in order, in this format:
+[<time>, <date as M/D/YYYY>] <sender name exactly as shown>: <first line of the message>
+<remaining lines of the same message, exactly as written: keep numbering, bullets, line breaks and spelling>
+Work out each message's date from the chat's date labels (Today = ${today.getMonth()+1}/${today.getDate()}/${today.getFullYear()}, Yesterday, weekday names = the most recent such day); if there is no label, use today's date. If the sender name is a phone number, write the number. Output only the transcript, nothing else.`;
+    let a;try{a=await sampleFn(prompt,{images})}catch(e){cpSetStatus(sampleErr(e),true);return}
+    const t=String(a?.text||"").replace(/^```[a-z]*\n?|```$/g,"").trim();if(!t){cpSetStatus("Nothing could be read from the screenshot.",true);return}
+    const box=$("#cpText");box.value=(box.value.trim()?box.value.trim()+"\n":"")+t;cpRead()}
+  catch(e){cpSetStatus(e.message||"Couldn't read the screenshot.",true)}}
+$("#mPaste").onclick=openPaste;
+$("#cpReadBtn").onclick=cpRead;$("#cpGo").onclick=cpRegister;
+$("#cpWeek").onchange=()=>{if(cpRes)cpRead()};
+$("#cpText").addEventListener("paste",e=>{const f=[...(e.clipboardData?.files||[])].filter(x=>/^image\//.test(x.type));if(f.length){e.preventDefault();cpShots(f)}else setTimeout(cpRead,50)});
+wireCam("#lblCpShot","#cpShot",f=>cpShots(f));
+
 
 /* ---- job dialog ---- */
 function mjRowHtml(p,i){const it=p.itemId?S.items.get(p.itemId):null;
