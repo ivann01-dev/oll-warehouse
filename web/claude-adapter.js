@@ -21,6 +21,49 @@
   const app = firebase.initializeApp(cfg);
   const auth = firebase.auth();
   const fs = firebase.firestore();
+  /* ---------- offline mode ----------
+     Keep a copy of the data on this device (IndexedDB) so the app opens and works without internet.
+     Changes made offline are saved on the device and sent automatically when the connection is back. */
+  try { fs.enablePersistence({ synchronizeTabs: true }).catch(e => console.warn("Offline copy not available:", e && e.code)); } catch (e) { /* older browser */ }
+  let pendingWrites = 0;
+  const offlineBadge = () => {
+    let el = document.getElementById("fbOffline");
+    if (!el && document.body) { el = document.createElement("div"); el.id = "fbOffline"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+    if (!el) return;
+    const off = !navigator.onLine;
+    el.hidden = !off && pendingWrites === 0;
+    el.className = off ? "off" : "sync";
+    el.textContent = off
+      ? "Offline" + (pendingWrites ? " · " + pendingWrites + " change" + (pendingWrites === 1 ? "" : "s") + " saved on this device, will send when back online" : " · changes are saved on this device")
+      : "Sending " + pendingWrites + " saved change" + (pendingWrites === 1 ? "" : "s") + "…";
+  };
+  addEventListener("online", offlineBadge); addEventListener("offline", offlineBadge);
+  /* Firestore only finishes a save when the server confirms it, so without internet every "await save"
+     in the app would wait forever. The change is already stored on the device at that point, so let the
+     app carry on: offline the save counts as done at once; online it waits up to 10 s for the server. */
+  function track(p) {
+    pendingWrites++; offlineBadge();
+    let done = false;
+    const settled = p.then(v => { done = true; return v; });
+    p.catch(e => { console.warn("Save failed", e); if (!done) return; const t = document.getElementById("toast"); if (t) { t.textContent = "A change could not be saved: " + friendly(e); t.hidden = false; setTimeout(() => { t.hidden = true; }, 7000); } })
+     .finally(() => { pendingWrites = Math.max(0, pendingWrites - 1); offlineBadge(); });
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    return Promise.race([settled, wait(navigator.onLine ? 10000 : 60).then(() => { done = true; })]);
+  }
+  // stock changes are sent as "add / take away N", so withdrawals made on two phones while offline both count
+  try { if (firebase.firestore.FieldValue) fs.increment = n => firebase.firestore.FieldValue.increment(n); } catch (e) {}
+  try {
+    const NS = firebase.firestore;
+    for (const [C, names] of [[NS.DocumentReference, ["set", "update", "delete"]], [NS.WriteBatch, ["commit"]]]) {
+      if (!C || !C.prototype) continue;
+      for (const n of names) { const o = C.prototype[n]; if (typeof o !== "function" || o.__offline) continue;
+        const f = function (...a) { return track(o.apply(this, a)); }; f.__offline = true; C.prototype[n] = f; }
+    }
+    const CR = NS.CollectionReference;
+    if (CR && CR.prototype && !CR.prototype.add.__offline) {
+      const f = function (data) { const ref = this.doc(); return ref.set(data).then(() => ref); }; f.__offline = true; CR.prototype.add = f;
+    }
+  } catch (e) { console.warn("Offline saving not set up", e); }
   // Where photos / documents are kept: "firestore" (default – no billing needed; files are split into
   // pieces inside the database) or "storage" (Cloud Storage – needs the Blaze plan).
   const FILES = window.FIREBASE_FILES === "storage" ? "storage" : "firestore";
@@ -96,6 +139,11 @@
   #fbLogin .msg{font-size:14px;min-height:0;color:#c0362c;text-align:center}
   #fbLogin .msg:empty{display:none}
   #fbLogin .msg.ok{color:#16794a}
+  #fbOffline{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top,0px));z-index:9998;
+    padding:8px 14px;border-radius:999px;font:600 13px/1.3 Inter,system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.18);max-width:calc(100vw - 24px);text-align:center}
+  #fbOffline.off{background:#3b2a05;color:#ffd77a}
+  #fbOffline.sync{background:#0b5d84;color:#fff}
+  #fbOffline[hidden]{display:none}
   #fbAcct{display:flex;align-items:center;gap:8px;padding:10px 20px 14px;color:var(--rail-ink,#e6edf5);font-size:13px;flex-wrap:wrap}
   #fbAcct b{font-weight:600}
   #fbAcct .role{opacity:.7;font-size:12px}
@@ -364,13 +412,21 @@
     auth.onAuthStateChanged(async user => {
       if (!user) { me = null; showLogin(); return; }
       try {
-        const d = await fs.doc("users/" + user.uid).get();
-        const u = d.exists ? d.data() : null;
+        let u = null;
+        try {
+          const d = await fs.doc("users/" + user.uid).get();
+          u = d.exists ? d.data() : null;
+          try { localStorage.setItem("fbMe", JSON.stringify({ uid: user.uid, ...u })); } catch (e) {}
+        } catch (e) {
+          // offline and not on this device yet: use the account details saved at the last sign-in
+          let saved = null; try { saved = JSON.parse(localStorage.getItem("fbMe") || "null"); } catch (x) {}
+          if (saved && saved.uid === user.uid) u = saved; else throw e;
+        }
         if (!u) { await auth.signOut(); showLogin("This account has no access yet. Ask the warehouse admin to add you."); return; }
         if (u.active === false) { await auth.signOut(); showLogin("This account is switched off. Ask the warehouse admin."); return; }
         me = { uid: user.uid, name: u.name || user.email, email: user.email, role: u.role || "viewer" };
         hideLogin(); hideSplash();
-        drawAccount();
+        drawAccount(); offlineBadge();
         // keep file links and user names up to date
         fs.collection("files").onSnapshot(s => { s.docs.forEach(x => { const v = x.data(); if (v && v.url) fileUrls[x.id] = v.url; }); }, () => {});
         fs.collection("users").get().then(s => s.docs.forEach(x => { profiles[x.id] = { name: (x.data().name || "") }; }), () => {});

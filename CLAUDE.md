@@ -20,6 +20,8 @@ Opened as a plain file, no data loads or saves.
 - Roles (users/{uid}.role): admin, storekeeper, withdrawer ("Withdraw only": withdrawals with both photos, rest view only;
   app checks `user.can("stock.withdraw")`, controls marked `.wd` stay visible in read-only), viewer.
 - App icon / manifest tags must sit inside `<head>` (build-web.mjs `pwaHead`); rename icon files (-vN) when the icon changes.
+- Offline (website): Firestore persistence + `track()` in the adapter (saves count as done after 60 ms offline, badge #fbOffline);
+  sw.js caches the app files and CDN libraries; postMove uses `db.increment` when present (website) so offline withdrawals add up.
 - Never commit passwords, service-account keys or company data backups.
 
 ## Data (database collections)

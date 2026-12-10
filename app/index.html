@@ -893,7 +893,7 @@ async function postMove({type,itemId,qty,ref="",party="",vessel="",purpose="",no
   const delta=type==="OUT"?-Math.abs(qty):type==="IN"?Math.abs(qty):qty;
   const after=Math.round((before+delta)*1000)/1000;
   const clr=type==="IN"&&it.purchase&&delta>0?{purchase:null}:{};
-  await db.doc("items/"+itemId).update({qty:after,updatedAt:Date.now(),...clr});if(clr.purchase===null)it.purchase=null;
+  await db.doc("items/"+itemId).update({qty:typeof db.increment==="function"&&type!=="ADJ"?db.increment(delta):after,updatedAt:Date.now(),...clr});if(clr.purchase===null)it.purchase=null;
   it.qty=after; // local, so batches chain correctly before the snapshot lands
   const mref=await db.collection("moves").add({type,itemId,sku:it.sku,name:it.name,unit:it.unit||"",qty:Math.abs(delta),delta,balance:after,ref,party,vessel,purpose,note,source,...(Array.isArray(photoIds)&&photoIds.length?{photoIds:photoIds.slice(0,10)}:{}),...(slipId?{fileId:slipId}:{}),...(()=>{const uc=unitCost!=null?Number(unitCost):itemCost(it);return uc!=null&&!isNaN(uc)?{unitCost:uc,value:Math.round(uc*Math.abs(delta)*100)/100}:{}})(),by:S.uid||"",at:at||Date.now()});
   if(type==="OUT"&&delta<0&&(liable===true||(liable!==false&&it.category==="Tool"))){try{await astFromWithdrawal(it,-delta,party,vessel,purpose||note,mref?.id||"",at||Date.now())}catch(e){toast("Withdrawal posted, but the asset record failed: "+(e.message||e.code))}}
