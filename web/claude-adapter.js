@@ -26,27 +26,67 @@
      Changes made offline are saved on the device and sent automatically when the connection is back. */
   try { fs.enablePersistence({ synchronizeTabs: true }).catch(e => console.warn("Offline copy not available:", e && e.code)); } catch (e) { /* older browser */ }
   let pendingWrites = 0;
+  // OFFLINE MODE switch: work from this device only (weak signal), send everything with Sync
+  let offMode = false; try { offMode = localStorage.getItem("fbOffMode") === "1"; } catch (e) {}
+  if (offMode) { try { fs.disableNetwork(); } catch (e) {} }
+  const isOff = () => offMode || !navigator.onLine;
   const offlineBadge = () => {
     let el = document.getElementById("fbOffline");
     if (!el && document.body) { el = document.createElement("div"); el.id = "fbOffline"; el.setAttribute("role", "status"); document.body.appendChild(el); }
     if (!el) return;
-    const off = !navigator.onLine;
+    const off = isOff();
     el.hidden = !off && pendingWrites === 0;
     el.className = off ? "off" : "sync";
     el.innerHTML = "";
     const t = document.createElement("span");
     t.textContent = off
-      ? "Offline" + (pendingWrites ? " · " + pendingWrites + " change" + (pendingWrites === 1 ? "" : "s") + " saved on this device" : " · changes are saved on this device")
+      ? (offMode ? "OFFLINE MODE" : "Offline") + (pendingWrites ? " · " + pendingWrites + " change" + (pendingWrites === 1 ? "" : "s") + " saved on this device" : " · changes are saved on this device")
       : pendingWrites + " saved change" + (pendingWrites === 1 ? "" : "s") + " waiting to be sent";
     el.appendChild(t);
-    if (pendingWrites) { const b = document.createElement("button"); b.type = "button"; b.textContent = "⟳ Sync now"; b.onclick = syncNow; el.appendChild(b); }
+    if (pendingWrites || offMode) { const b = document.createElement("button"); b.type = "button"; b.textContent = "⟳ Sync now"; b.onclick = syncNow; el.appendChild(b); }
     const sb = document.getElementById("fbSyncInfo"); if (sb) sb.textContent = syncInfo();
+    drawOffTab(); footText();
   };
   addEventListener("online", offlineBadge); addEventListener("offline", offlineBadge);
+  // menu footer: say it plainly when working from the device
+  let footObs = null;
+  function footText() {
+    const rf = document.getElementById("railFoot"); if (!rf) return;
+    if (!footObs) { footObs = new MutationObserver(() => { if (isOff()) setFoot(rf); }); footObs.observe(rf, { childList: true, characterData: true, subtree: true }); }
+    if (isOff()) setFoot(rf); else if (/Offline|working from this device/.test(rf.textContent)) rf.textContent = "Live · changes sync for everyone";
+  }
+  function setFoot(rf) {
+    let t = null; try { t = Number(localStorage.getItem("fbLastSync")) || null; } catch (e) {}
+    const txt = (offMode ? "Offline mode" : "Offline") + " · working from this device" + (t ? " · last sync " + new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
+    if (rf.textContent !== txt) rf.textContent = txt;
+  }
+  function drawOffTab() {
+    const nav = document.getElementById("nav"); if (!nav || !me) return;
+    let el = document.getElementById("fbOffTab");
+    if (!el) {
+      el = document.createElement("div"); el.className = "nav-grp"; el.id = "fbOffTab";
+      el.innerHTML = '<button type="button" class="nav-g" role="switch"><span>Offline mode</span><span class="fb-sw" aria-hidden="true"><i></i></span></button>' +
+        '<div class="fb-offhint"></div>';
+      nav.appendChild(el);
+      el.querySelector("button").onclick = () => setOffMode(!offMode);
+    }
+    el.classList.toggle("on", offMode);
+    el.querySelector("button").setAttribute("aria-checked", String(offMode));
+    el.querySelector(".fb-offhint").textContent = offMode
+      ? "ON – working from this device. " + (pendingWrites ? pendingWrites + " change" + (pendingWrites === 1 ? "" : "s") + " to send. " : "") + "Press Sync when you have signal."
+      : (!navigator.onLine ? "No internet – working from this device." : "");
+  }
+  async function setOffMode(on) {
+    offMode = on; try { localStorage.setItem("fbOffMode", on ? "1" : "0"); } catch (e) {}
+    try { if (on) await fs.disableNetwork(); else await fs.enableNetwork(); } catch (e) {}
+    offlineBadge();
+    if (!on && navigator.onLine) syncNow();
+  }
   /* one-click Sync: send everything saved on this device and wait until the server has it all */
   let syncing = false;
   function syncInfo() {
     if (syncing) return "Syncing…";
+    if (offMode) return "Offline mode – changes are kept on this device" + (pendingWrites ? " (" + pendingWrites + " waiting)" : "");
     if (!navigator.onLine) return "Offline – changes are kept on this device";
     if (pendingWrites) return pendingWrites + " change" + (pendingWrites === 1 ? "" : "s") + " waiting";
     let t = null; try { t = Number(localStorage.getItem("fbLastSync")) || null; } catch (e) {}
@@ -59,10 +99,13 @@
     try {
       await fs.enableNetwork();
       await Promise.race([fs.waitForPendingWrites(), new Promise((_, r) => setTimeout(() => r(new Error("timeout")), 60000))]);
+      if (offMode) { await new Promise(r => setTimeout(r, 2500)); await fs.disableNetwork(); }   // pick up the team's latest records, then back to offline
       try { localStorage.setItem("fbLastSync", String(Date.now())); } catch (e) {}
-      syncing = false; pendingWrites = 0; offlineBadge(); say("All changes sent ✓ " + syncInfo().replace(/^All synced · /, ""));
+      syncing = false; pendingWrites = 0; offlineBadge();
+      const tm = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      say("All changes sent ✓ " + tm + (offMode ? " · still in Offline mode" : ""));
     } catch (e) {
-      syncing = false; offlineBadge();
+      syncing = false; if (offMode) { try { await fs.disableNetwork(); } catch (x) {} } offlineBadge();
       say(e && e.message === "timeout" ? "The connection is slow – still sending. Your changes are safe; try Sync again in a minute." : "Couldn't sync: " + friendly(e), true);
     }
   }
@@ -76,7 +119,7 @@
     p.catch(e => { console.warn("Save failed", e); if (!done) return; const t = document.getElementById("toast"); if (t) { t.textContent = "A change could not be saved: " + friendly(e); t.hidden = false; setTimeout(() => { t.hidden = true; }, 7000); } })
      .finally(() => { pendingWrites = Math.max(0, pendingWrites - 1); offlineBadge(); });
     const wait = ms => new Promise(r => setTimeout(r, ms));
-    return Promise.race([settled, wait(navigator.onLine ? 10000 : 60).then(() => { done = true; })]);
+    return Promise.race([settled, wait(isOff() ? 60 : 10000).then(() => { done = true; })]);
   }
   // stock changes are sent as "add / take away N", so withdrawals made on two phones while offline both count
   try { if (firebase.firestore.FieldValue) fs.increment = n => firebase.firestore.FieldValue.increment(n); } catch (e) {}
@@ -172,6 +215,14 @@
   #fbOffline.off{background:#3b2a05;color:#ffd77a}
   #fbOffline.sync{background:#0b5d84;color:#fff}
   #fbOffline[hidden]{display:none}
+  #fbOffTab .nav-g{margin-top:6px}
+  #fbOffTab .fb-sw{width:34px;height:18px;border-radius:999px;background:rgba(255,255,255,.25);position:relative;flex:none;transition:background .2s}
+  #fbOffTab .fb-sw i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .2s}
+  #fbOffTab.on .nav-g{background:#b7791f!important;color:#fff!important}
+  #fbOffTab.on .fb-sw{background:#3b2a05}
+  #fbOffTab.on .fb-sw i{left:18px}
+  #fbOffTab .fb-offhint{font-size:12px;line-height:1.35;color:var(--rail-ink,#e6edf5);opacity:.85;padding:4px 6px 0}
+  #fbOffTab .fb-offhint:empty{display:none}
   #fbOffline{display:flex;align-items:center;gap:10px}
   #fbOffline button{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:999px;border:0;cursor:pointer;background:#fff;color:#0b3d5c}
   #fbAcct .sync-info{flex-basis:100%;font-size:12px;opacity:.8}
@@ -468,7 +519,7 @@
         if (u.active === false) { await auth.signOut(); showLogin("This account is switched off. Ask the warehouse admin."); return; }
         me = { uid: user.uid, name: u.name || user.email, email: user.email, role: u.role || "viewer" };
         hideLogin(); hideSplash();
-        drawAccount(); offlineBadge();
+        drawAccount(); offlineBadge(); drawOffTab();
         // keep file links and user names up to date
         fs.collection("files").onSnapshot(s => { s.docs.forEach(x => { const v = x.data(); if (v && v.url) fileUrls[x.id] = v.url; }); }, () => {});
         fs.collection("users").get().then(s => s.docs.forEach(x => { profiles[x.id] = { name: (x.data().name || "") }; }), () => {});

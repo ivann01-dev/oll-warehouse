@@ -1,7 +1,7 @@
 // OLL Warehouse – service worker. Makes the site installable as an app and lets it open and run
 // WITHOUT internet: the app's own files and the libraries it loads (Firebase, Excel/PDF readers,
 // QR reader, fonts) are kept on the device. The records themselves are kept offline by Firebase.
-const CACHE = "oll-wh-v13";
+const CACHE = "oll-wh-v14";
 const SHELL = ["./", "./index.html", "./claude-adapter.js", "./firebase-config.js", "./manifest.webmanifest",
   "./icons/oll-logo.jpg", "./icons/apple-touch-icon-v5.png", "./icons/icon-192-v5.png", "./icons/icon-512-v5.png"];
 const FB = "10.14.1";
