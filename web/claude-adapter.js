@@ -33,11 +33,39 @@
     const off = !navigator.onLine;
     el.hidden = !off && pendingWrites === 0;
     el.className = off ? "off" : "sync";
-    el.textContent = off
-      ? "Offline" + (pendingWrites ? " · " + pendingWrites + " change" + (pendingWrites === 1 ? "" : "s") + " saved on this device, will send when back online" : " · changes are saved on this device")
-      : "Sending " + pendingWrites + " saved change" + (pendingWrites === 1 ? "" : "s") + "…";
+    el.innerHTML = "";
+    const t = document.createElement("span");
+    t.textContent = off
+      ? "Offline" + (pendingWrites ? " · " + pendingWrites + " change" + (pendingWrites === 1 ? "" : "s") + " saved on this device" : " · changes are saved on this device")
+      : pendingWrites + " saved change" + (pendingWrites === 1 ? "" : "s") + " waiting to be sent";
+    el.appendChild(t);
+    if (pendingWrites) { const b = document.createElement("button"); b.type = "button"; b.textContent = "⟳ Sync now"; b.onclick = syncNow; el.appendChild(b); }
+    const sb = document.getElementById("fbSyncInfo"); if (sb) sb.textContent = syncInfo();
   };
   addEventListener("online", offlineBadge); addEventListener("offline", offlineBadge);
+  /* one-click Sync: send everything saved on this device and wait until the server has it all */
+  let syncing = false;
+  function syncInfo() {
+    if (syncing) return "Syncing…";
+    if (!navigator.onLine) return "Offline – changes are kept on this device";
+    if (pendingWrites) return pendingWrites + " change" + (pendingWrites === 1 ? "" : "s") + " waiting";
+    let t = null; try { t = Number(localStorage.getItem("fbLastSync")) || null; } catch (e) {}
+    return t ? "All synced · " + new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "Online";
+  }
+  async function syncNow() {
+    const say = (m, bad) => { const el = document.getElementById("fbSyncInfo"); if (el) { el.textContent = m; el.classList.toggle("bad", !!bad); } const b = document.getElementById("fbOffline"); if (b && !b.hidden) { const sp = b.querySelector("span"); if (sp) sp.textContent = m; } };
+    if (!navigator.onLine) { say("No internet yet – your changes are safe on this device. Press Sync again when you're connected.", true); return; }
+    if (syncing) return; syncing = true; say("Syncing…");
+    try {
+      await fs.enableNetwork();
+      await Promise.race([fs.waitForPendingWrites(), new Promise((_, r) => setTimeout(() => r(new Error("timeout")), 60000))]);
+      try { localStorage.setItem("fbLastSync", String(Date.now())); } catch (e) {}
+      syncing = false; pendingWrites = 0; offlineBadge(); say("All changes sent ✓ " + syncInfo().replace(/^All synced · /, ""));
+    } catch (e) {
+      syncing = false; offlineBadge();
+      say(e && e.message === "timeout" ? "The connection is slow – still sending. Your changes are safe; try Sync again in a minute." : "Couldn't sync: " + friendly(e), true);
+    }
+  }
   /* Firestore only finishes a save when the server confirms it, so without internet every "await save"
      in the app would wait forever. The change is already stored on the device at that point, so let the
      app carry on: offline the save counts as done at once; online it waits up to 10 s for the server. */
@@ -144,6 +172,10 @@
   #fbOffline.off{background:#3b2a05;color:#ffd77a}
   #fbOffline.sync{background:#0b5d84;color:#fff}
   #fbOffline[hidden]{display:none}
+  #fbOffline{display:flex;align-items:center;gap:10px}
+  #fbOffline button{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:999px;border:0;cursor:pointer;background:#fff;color:#0b3d5c}
+  #fbAcct .sync-info{flex-basis:100%;font-size:12px;opacity:.8}
+  #fbAcct .sync-info.bad{color:#ffd77a;opacity:1}
   #fbAcct{display:flex;align-items:center;gap:8px;padding:10px 20px 14px;color:var(--rail-ink,#e6edf5);font-size:13px;flex-wrap:wrap}
   #fbAcct b{font-weight:600}
   #fbAcct .role{opacity:.7;font-size:12px}
@@ -266,10 +298,20 @@
     const roleTxt = ROLE_TXT[me.role] || me.role;
     box.innerHTML = `<span>Signed in as <b></b> <span class="role"></span></span>
       ${me.role === "admin" ? '<button type="button" id="fbUsersBtn">Users</button><button type="button" id="fbImpBtn">Import backup</button>' : ""}
-      <button type="button" id="fbOut">Log out</button>`;
+      <button type="button" id="fbSyncBtn" title="Send everything saved on this device and get the latest records">⟳ Sync</button>
+      <button type="button" id="fbOut">Log out</button><span id="fbSyncInfo" class="sync-info"></span>`;
     box.querySelector("b").textContent = me.name || me.email;
     box.querySelector(".role").textContent = "· " + roleTxt;
-    box.querySelector("#fbOut").onclick = () => auth.signOut().then(() => location.reload());
+    box.querySelector("#fbOut").onclick = async () => {
+      if (pendingWrites || !navigator.onLine) {
+        if (!navigator.onLine) { alert("You're offline. Logging out now needs internet to sign back in, and changes not yet sent could be lost. Connect, press Sync, then log out."); return; }
+        if (!confirm("Some changes haven't been sent yet. Send them first?")) return;
+        await syncNow(); if (pendingWrites) return;
+      }
+      auth.signOut().then(() => location.reload());
+    };
+    box.querySelector("#fbSyncBtn").onclick = syncNow;
+    box.querySelector("#fbSyncInfo").textContent = syncInfo();
     const ub = box.querySelector("#fbUsersBtn"); if (ub) ub.onclick = openUsers;
     const ib = box.querySelector("#fbImpBtn"); if (ib) ib.onclick = openImport;
   }
